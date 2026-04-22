@@ -835,7 +835,11 @@
         "monthlyCost": "月成本",
         "est3y": "3 年估算",
         "profit3y": "净贡献 (3y)",
-        "refundTouches": "退款涉入"
+        "refundTouches": "退款涉入",
+        "firstOrder": "首单",
+        "lastOrder": "末单",
+        "tenureMonths": "在职月数",
+        "status": "状态"
       },
       "nat": {
         "SGP": "新加坡",
@@ -844,6 +848,9 @@
         "other": "其他"
       },
       "noSalary": "—",
+      "status_active": "在职",
+      "status_inactive": "已离职?",
+      "status_unknown": "无制单",
       "summary": "共 {total} 位员工 · 盈利 {profit}·亏损 {loss}"
     },
     "rfm": {

@@ -10,7 +10,8 @@ import { Link } from '@/i18n/navigation';
 import { cn } from '@/lib/utils';
 import {
   buildEmployeePnlFromOrders,
-  type EmployeePnlDerivedRow
+  type EmployeePnlDerivedRow,
+  type EmployeeStatus
 } from '@/lib/fixtures/reports';
 import type { Nationality } from '@/lib/fixtures/types';
 import { formatCents, formatNumber } from '@/lib/fixtures/format';
@@ -31,6 +32,19 @@ const NATIONALITIES: Array<Nationality | 'all'> = [
   'CHN',
   'other'
 ];
+
+/** Short YYYY-MM-DD from an ISO date string. Returns em-dash when null. */
+function shortDate(iso: string | null): string {
+  if (!iso) return '—';
+  return iso.slice(0, 10);
+}
+
+/** Map status → Badge variant for a consistent colour language. */
+function statusBadgeVariant(s: EmployeeStatus): 'success' | 'outline' | 'default' {
+  if (s === 'active') return 'success';
+  if (s === 'inactive') return 'outline';
+  return 'default';
+}
 
 export function PnlClient({ locale: _locale }: { locale: string }) {
   const t = useTranslations('reports.pnl');
@@ -130,19 +144,21 @@ export function PnlClient({ locale: _locale }: { locale: string }) {
       <Card className="hidden md:block">
         <CardContent className="p-0">
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[900px] text-sm">
+            <table className="w-full min-w-[1200px] text-sm">
               <thead>
                 <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-foreground-soft">
                   <th className="px-4 py-3 font-medium">{tCols('employee')}</th>
                   <th className="px-4 py-3 font-medium">{tCols('nationality')}</th>
+                  <th className="px-4 py-3 font-medium">{tCols('firstOrder')}</th>
+                  <th className="px-4 py-3 font-medium">{tCols('lastOrder')}</th>
+                  <th className="px-4 py-3 text-right font-medium">
+                    {tCols('tenureMonths')}
+                  </th>
                   <th className="px-4 py-3 text-right font-medium">
                     {tCols('serviceCount')}
                   </th>
                   <th className="px-4 py-3 text-right font-medium">
                     {tCols('serviceRevenue')}
-                  </th>
-                  <th className="px-4 py-3 text-right font-medium">
-                    {tCols('monthlyBase')}
                   </th>
                   <th className="px-4 py-3 text-right font-medium">
                     {tCols('monthlyCost')}
@@ -154,6 +170,7 @@ export function PnlClient({ locale: _locale }: { locale: string }) {
                   <th className="px-4 py-3 text-right font-medium">
                     {tCols('refundTouches')}
                   </th>
+                  <th className="px-4 py-3 font-medium">{tCols('status')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -184,16 +201,24 @@ export function PnlClient({ locale: _locale }: { locale: string }) {
                           {tNat(r.nationality)}
                         </Badge>
                       </td>
+                      <td className="px-4 py-3 font-mono tabular-nums text-xs text-foreground-soft">
+                        {shortDate(r.firstOrderDate)}
+                      </td>
+                      <td className="px-4 py-3 font-mono tabular-nums text-xs text-foreground-soft">
+                        {shortDate(r.lastOrderDate)}
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono tabular-nums">
+                        {r.tenureMonths === null ? (
+                          <span className="text-muted-foreground">—</span>
+                        ) : (
+                          formatNumber(r.tenureMonths)
+                        )}
+                      </td>
                       <td className="px-4 py-3 text-right font-mono tabular-nums">
                         {formatNumber(r.serviceCountConsume)}
                       </td>
                       <td className="px-4 py-3 text-right font-mono tabular-nums">
                         {formatCents(r.serviceRevenueCents)}
-                      </td>
-                      <td className="px-4 py-3 text-right font-mono tabular-nums text-foreground-soft">
-                        {r.monthlyBaseCents === null
-                          ? t('noSalary')
-                          : formatCents(r.monthlyBaseCents)}
                       </td>
                       <td className="px-4 py-3 text-right font-mono tabular-nums text-foreground-soft">
                         {formatCents(r.monthlyTotalCostCents)}
@@ -216,6 +241,17 @@ export function PnlClient({ locale: _locale }: { locale: string }) {
                           <span className="text-muted-foreground">—</span>
                         )}
                       </td>
+                      <td className="px-4 py-3">
+                        <Badge
+                          variant={statusBadgeVariant(r.status)}
+                          className={cn(
+                            r.status === 'unknown' &&
+                              'bg-[color-mix(in_oklch,var(--color-warn)_22%,var(--color-surface))] text-[color-mix(in_oklch,var(--color-warn)_55%,var(--color-foreground))]'
+                          )}
+                        >
+                          {t(`status_${r.status}`)}
+                        </Badge>
+                      </td>
                     </tr>
                   );
                 })}
@@ -225,15 +261,23 @@ export function PnlClient({ locale: _locale }: { locale: string }) {
         </CardContent>
       </Card>
 
-      {/* Mobile card list */}
+      {/* Mobile card list — entire card tinted by status (AF4 task #3). */}
       <div className="flex flex-col gap-3 md:hidden">
         {filtered.map((r) => {
           const isLoss = r.profit3yCents < 0;
+          const statusTint =
+            r.status === 'inactive'
+              ? 'bg-[color-mix(in_oklch,var(--color-muted)_30%,var(--color-surface-elev))]'
+              : r.status === 'unknown'
+                ? 'bg-[color-mix(in_oklch,var(--color-warn)_8%,var(--color-surface-elev))]'
+                : undefined;
           return (
             <Card
               key={r.id}
               className={cn(
+                statusTint,
                 isLoss &&
+                  !statusTint &&
                   'bg-[color-mix(in_oklch,var(--color-danger)_6%,var(--color-surface-elev))]'
               )}
             >
@@ -250,11 +294,38 @@ export function PnlClient({ locale: _locale }: { locale: string }) {
                       {r.stores.join(' · ')}
                     </div>
                   </div>
-                  <Badge variant={r.nationality === 'SGP' ? 'default' : 'outline'}>
-                    {tNat(r.nationality)}
-                  </Badge>
+                  <div className="flex flex-col items-end gap-1">
+                    <Badge variant={r.nationality === 'SGP' ? 'default' : 'outline'}>
+                      {tNat(r.nationality)}
+                    </Badge>
+                    <Badge
+                      variant={statusBadgeVariant(r.status)}
+                      className={cn(
+                        r.status === 'unknown' &&
+                          'bg-[color-mix(in_oklch,var(--color-warn)_22%,var(--color-surface))] text-[color-mix(in_oklch,var(--color-warn)_55%,var(--color-foreground))]'
+                      )}
+                    >
+                      {t(`status_${r.status}`)}
+                    </Badge>
+                  </div>
                 </div>
                 <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
+                  <div>
+                    <div className="text-xs uppercase tracking-wide text-foreground-soft">
+                      {tCols('tenureMonths')}
+                    </div>
+                    <div className="font-mono tabular-nums">
+                      {r.tenureMonths === null ? '—' : formatNumber(r.tenureMonths)}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-xs uppercase tracking-wide text-foreground-soft">
+                      {tCols('lastOrder')}
+                    </div>
+                    <div className="font-mono tabular-nums text-xs">
+                      {shortDate(r.lastOrderDate)}
+                    </div>
+                  </div>
                   <div>
                     <div className="text-xs uppercase tracking-wide text-foreground-soft">
                       {tCols('serviceCount')}
