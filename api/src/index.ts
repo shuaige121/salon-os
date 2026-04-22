@@ -9,7 +9,7 @@ export interface Env {
   IMPORTS: R2Bucket;
   DOCS: R2Bucket;
   RECEIPTS: R2Bucket;
-  // DB will be bound after Joe provisions it (D1 or Hyperdrive)
+  DB: D1Database;
 }
 
 const app = new Hono<{ Bindings: Env }>();
@@ -35,6 +35,13 @@ app.get("/", (c) =>
 
 app.get("/health", async (c) => {
   const kvOk = (await c.env.CACHE.get("__probe__")) === null || true;
+  let dbOk = false;
+  try {
+    const r = await c.env.DB.prepare("SELECT 1 AS ok").first<{ ok: number }>();
+    dbOk = r?.ok === 1;
+  } catch (e) {
+    console.error("DB probe failed", e);
+  }
   return c.json({
     ok: true,
     ts: new Date().toISOString(),
@@ -45,9 +52,9 @@ app.get("/health", async (c) => {
       IMPORTS: !!c.env.IMPORTS,
       DOCS: !!c.env.DOCS,
       RECEIPTS: !!c.env.RECEIPTS,
-      DB: !!("DB" in c.env)
+      DB: !!c.env.DB
     },
-    kv_probe: kvOk
+    probes: { kv: kvOk, db: dbOk }
   });
 });
 

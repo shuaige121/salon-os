@@ -32,6 +32,7 @@ bucket_name = "salon-os-docs"
 binding = "RECEIPTS"
 bucket_name = "salon-os-receipts"
 
-# DB binding will be added after Joe provisions DB in CF dashboard
-# D1 example:       [[d1_databases]] binding = "DB" database_id = "..."
-# Hyperdrive example: [[hyperdrive]] binding = "DB" id = "..."
+[[d1_databases]]
+binding = "DB"
+database_name = "sg"
+database_id = "b1347651-1aa9-433d-9603-031b7f4f351e"

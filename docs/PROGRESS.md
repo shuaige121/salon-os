@@ -32,10 +32,10 @@
 - [x] MASTER-PLAN.md 15 章撰写 · 2026-04-22
 - [x] Git init + first commit · 2026-04-22
 - [x] GitHub repo `shuaige121/salon-os` 私有 push · 2026-04-22
-- [ ] **CF D1 `salon-os` database** ← Joe 手动建 · 待 database_id
-- [ ] api deploy 首次 (hello world 上线)
-- [ ] DNS `api.salon-os.leonardchow.work` 解析 · 随 Worker 自动
-- [ ] Verify `curl https://api.salon-os.leonardchow.work/health` 返回 200
+- [x] CF D1 `sg` 建好 · 2026-04-23 · uuid `b1347651-1aa9-433d-9603-031b7f4f351e`
+- [x] api deploy 首次 · 2026-04-23 · Worker `salon-os-api` · 所有 binding probe 通过
+- [x] Verify `https://salon-os-api.dinggege125.workers.dev/health` 返回 200 · DB probe true
+- [ ] 自定义域名上线 · 3 级子域 `api.salon-os.leonardchow.work` Universal SSL 不覆盖 → 待决策（A 换 2 级 · B 开 ACM）
 
 ---
 
@@ -130,7 +130,7 @@
 
 | # | 卡在什么 | 谁解 | 期待 |
 |---|---|---|---|
-| 1 | D1 database_id | Joe (CF dashboard 建) | 今天 |
+| 1 | api 域名策略（换 2 级 / 开 ACM / 暂用 workers.dev）| Joe | 下一步卡这 |
 | 2 | Meta Business Suite 注册 | Joe | 并行不卡 |
 | 3 | 业务决策 14 项（MASTER-PLAN §13）| Joe | 并行不卡 |
 | 4 | 数据采集 17 店全量 | Joe 外包 | Phase 6 前 |
@@ -138,6 +138,12 @@
 ---
 
 ## 📝 Changelog
+
+### 2026-04-23
+- D1 `sg` provisioned (APAC · uuid b1347651-1aa9-433d-9603-031b7f4f351e)
+- api Worker deployed · KV × 2 + R2 × 3 + D1 bindings all green
+- `/health` probe on workers.dev URL returns 200
+- Custom domain `api.salon-os.leonardchow.work` blocked on 3-level Universal SSL limit
 
 ### 2026-04-22
 - Project kick-off
