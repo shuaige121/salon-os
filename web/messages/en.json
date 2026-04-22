@@ -70,5 +70,194 @@
     "collapse": "Collapse",
     "expand": "Expand",
     "langSwitch": "Switch language"
+  },
+  "bills": {
+    "title": "Bills",
+    "subtitle": "Unified bill ledger · 500 demo rows",
+    "tabs": {
+      "all": "All",
+      "consume": "Consume",
+      "topup": "Top-up",
+      "open_card": "Open card",
+      "package_sale": "Package sale",
+      "card_refund": "Refund",
+      "voucher": "Voided"
+    },
+    "filters": {
+      "dateRange": "Date range",
+      "store": "Store",
+      "employee": "Employee",
+      "payment": "Payment",
+      "amountMin": "Min amount",
+      "amountMax": "Max amount",
+      "orderSn": "Order # search",
+      "allStores": "All stores",
+      "allEmployees": "All employees",
+      "allPayments": "All payments",
+      "clear": "Clear filters",
+      "start": "Start",
+      "end": "End"
+    },
+    "columns": {
+      "orderSn": "Order #",
+      "type": "Type",
+      "date": "Date",
+      "store": "Store",
+      "service": "Service staff",
+      "settler": "Settler",
+      "payment": "Payment",
+      "amount": "Amount",
+      "audit": "Status",
+      "actions": "Actions"
+    },
+    "audit": {
+      "normal": "Pending",
+      "reviewed": "Reviewed",
+      "void": "Void",
+      "abnormal": "Abnormal"
+    },
+    "empty": "No matching bills",
+    "warning": {
+      "refund": "Refund",
+      "earlyMorning": "Early morning"
+    },
+    "pagination": {
+      "next": "Next",
+      "prev": "Prev",
+      "showing": "{count} rows · page {page}",
+      "perPage": "Per page"
+    },
+    "detail": {
+      "title": "Bill detail",
+      "customer": "Customer",
+      "walkIn": "Walk-in",
+      "member": "Member",
+      "lineItems": "Services",
+      "payments": "Payment split",
+      "extension": "Extension fields",
+      "actions": "Actions",
+      "print": "Print",
+      "void": "Void",
+      "viewOriginal": "View original",
+      "qty": "Qty",
+      "unitPrice": "Unit price",
+      "subtotal": "Subtotal",
+      "commissioned": "Commission",
+      "notCommissioned": "No commission",
+      "refundOf": "Refund of order",
+      "backToList": "Back to list",
+      "notFound": "Order not found",
+      "totalAmount": "Total"
+    }
+  },
+  "reports": {
+    "title": "Reports",
+    "subtitle": "Employee P&L · RFM · Store P&L · Audit findings",
+    "menu": {
+      "pnl": "Employee P&L",
+      "rfm": "RFM segments",
+      "storePnl": "Store P&L",
+      "audit": "Audit findings"
+    },
+    "pnl": {
+      "title": "Employee P&L (3-year)",
+      "subtitle": "Sorted by profit3y · formula in BUSINESS-RULES.md",
+      "filters": {
+        "nationality": "Nationality",
+        "store": "Store",
+        "hasSalary": "Has salary data only"
+      },
+      "columns": {
+        "employee": "Employee",
+        "nationality": "Nationality",
+        "serviceCount": "Service count",
+        "serviceRevenue": "Service revenue",
+        "monthlyBase": "Base salary",
+        "monthlyCost": "Monthly cost",
+        "est3y": "3y estimate",
+        "profit3y": "Profit (3y)",
+        "refundTouches": "Refund touches"
+      },
+      "nat": {
+        "SGP": "Singaporean",
+        "MYS": "Malaysian",
+        "CHN": "Chinese",
+        "other": "Other"
+      },
+      "noSalary": "—",
+      "summary": "{total} employees · profit {profit} · loss {loss}"
+    },
+    "rfm": {
+      "title": "RFM member segments",
+      "subtitle": "Recency · Frequency · Monetary — 8 buckets",
+      "columns": {
+        "bucket": "Bucket",
+        "count": "Count",
+        "avgBalance": "Avg balance",
+        "avgConsume": "Avg consume",
+        "actions": "Actions"
+      },
+      "viewMembers": "View members",
+      "buckets": {
+        "Champion": "Champion",
+        "Loyal": "Loyal",
+        "Regular": "Regular",
+        "New": "New",
+        "AtRisk": "At risk",
+        "Lost": "Lost",
+        "Dead": "Dead",
+        "Others": "Others"
+      }
+    },
+    "storePnl": {
+      "title": "Store P&L",
+      "subtitle": "16 stores · gross / refunds / employee cost / net",
+      "columns": {
+        "store": "Store",
+        "gross": "Gross",
+        "consume": "Consume",
+        "topup": "Top-up",
+        "package": "Package",
+        "refunds": "Refunds",
+        "empCost": "Staff cost",
+        "net": "Net profit",
+        "activeDays": "Active days"
+      },
+      "maybeClosed": "Maybe closed"
+    },
+    "audit": {
+      "title": "Audit findings",
+      "subtitle": "Suspicious orders / data mismatch / payment cleanup",
+      "sections": {
+        "earlyRefunds": "Early-morning refunds",
+        "consumeAmount": "Member consume amount mismatch",
+        "consumeCount": "Member consume count mismatch",
+        "paymentVariants": "Payment-method variant cleanup"
+      },
+      "descriptions": {
+        "earlyRefunds": "Before 06:00 · amount > $100 · {total} total",
+        "consumeAmount": "consumeAmount vs order sum · diff > $500 · {total} total",
+        "consumeCount": "consumeCount vs order count · diff > 5 · {total} total",
+        "paymentVariants": "28 raw variants → normalisation hints"
+      },
+      "columns": {
+        "orderSn": "Order #",
+        "store": "Store",
+        "amount": "Amount",
+        "time": "Time",
+        "employee": "Employee",
+        "memberId": "Member ID",
+        "memberName": "Name",
+        "mobile": "Mobile",
+        "recorded": "Recorded",
+        "actual": "Actual",
+        "diff": "Diff",
+        "raw": "Raw",
+        "normalised": "Normalised",
+        "occurrences": "Occurrences",
+        "total": "Total amount"
+      },
+      "showing": "Showing first {shown} of {total}"
+    }
   }
 }
