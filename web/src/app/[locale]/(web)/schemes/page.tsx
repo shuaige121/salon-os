@@ -1,12 +1,14 @@
-import { getTranslations } from 'next-intl/server';
-import { PlaceholderPage } from '@/components/app/placeholder-page';
+import { redirect } from '@/i18n/navigation';
 
-export default async function SchemesPage({
+/**
+ * Scheme module index — immediately bounces to /schemes/card-type, the
+ * default tab (CARD-ON-FILE-TYPE is the mrrj-standard entry to this module).
+ */
+export default async function SchemesIndexPage({
   params
 }: {
   params: Promise<{ locale: string }>;
 }) {
   const { locale } = await params;
-  const t = await getTranslations({ locale, namespace: 'nav' });
-  return <PlaceholderPage title={t('schemes')} agent="A2" />;
+  redirect({ href: '/schemes/card-type', locale });
 }

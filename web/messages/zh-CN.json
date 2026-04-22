@@ -45,7 +45,337 @@
   },
   "cashier": {
     "title": "收银 POS",
-    "placeholder": "敬请 A2 交付"
+    "subtitle": "开单、收款、次卡核销 · 一处搞定",
+    "payNow": "收款 {amount}",
+    "docKindHint": "当前单据：{kind}",
+    "docType": {
+      "label": "单据类型",
+      "consume": "消费",
+      "topup": "充值",
+      "open_card": "开卡",
+      "times_card_sale": "次卡销售"
+    },
+    "customer": {
+      "title": "顾客",
+      "walkin": "散客",
+      "searchPlaceholder": "搜索手机号 / 姓名",
+      "empty": "没找到匹配的顾客",
+      "clear": "清除顾客",
+      "balance": "卡金余额",
+      "timesCard": "次卡余数",
+      "timesUnit": "次",
+      "lastVisit": "上次消费",
+      "tag": {
+        "champion": "冠军客",
+        "loyal": "忠实",
+        "regular": "常客",
+        "atRisk": "流失风险",
+        "newbie": "新客",
+        "vip": "VIP"
+      }
+    },
+    "services": {
+      "title": "项目",
+      "searchPlaceholder": "搜索项目名",
+      "empty": "没有匹配的项目",
+      "category": {
+        "all": "全部",
+        "haircut": "剪发",
+        "color": "染发",
+        "perm": "烫发",
+        "spa": "SPA",
+        "nail": "美甲",
+        "other": "其他"
+      }
+    },
+    "cart": {
+      "title": "购物车",
+      "emptyTitle": "购物车空空如也",
+      "emptyHint": "从上方项目区添加第一项",
+      "decrement": "减少",
+      "increment": "增加",
+      "remove": "移除",
+      "pickEmployee": "分配服务员工",
+      "addEmployee": "添加员工（最多 2 位）"
+    },
+    "employee": {
+      "title": "选择服务员工",
+      "description": "最多 2 位 · 两位自动 50/50 分账",
+      "searchPlaceholder": "搜索员工姓名",
+      "empty": "没有匹配的员工",
+      "pickedCount": "已选 {count}",
+      "splitHint": "两位员工平分提成 50% / 50%",
+      "cancel": "取消",
+      "confirm": "确定",
+      "role": {
+        "stylist": "发型师",
+        "colourist": "染发师",
+        "therapist": "按摩师",
+        "assistant": "助理",
+        "manager": "店长"
+      }
+    },
+    "summary": {
+      "subtotal": "小计",
+      "net": "税前",
+      "gst": "GST 9%",
+      "grandTotal": "应收总额"
+    },
+    "payment": {
+      "title": "收款",
+      "description": "可多笔组合支付 · 合计 ≥ 应收即可确认",
+      "total": "总额",
+      "paid": "已付",
+      "remaining": "待付",
+      "amount": "金额",
+      "addEntry": "添加一笔",
+      "removeEntry": "移除",
+      "confirm": "确认收款",
+      "cancel": "取消",
+      "cardBalanceNote": "当前卡金余额 {balance}",
+      "timesCardNote": "可用次卡 {n} 次",
+      "method": {
+        "card_balance": "卡金",
+        "cash": "现金",
+        "paynow": "PayNow",
+        "visa": "Visa",
+        "times_card": "次卡核销",
+        "voucher": "代金券"
+      }
+    },
+    "receipt": {
+      "title": "票面预览",
+      "description": "打印前确认 · 金额含 GST 9%",
+      "orderSn": "单号",
+      "customer": "顾客",
+      "net": "税前合计",
+      "gst": "GST 9%",
+      "grandTotal": "总计",
+      "thanks": "感谢光临 · 欢迎再来",
+      "gstNote": "金额含税 9%",
+      "print": "打印",
+      "close": "关闭",
+      "method": {
+        "card_balance": "卡金",
+        "cash": "现金",
+        "paynow": "PayNow",
+        "visa": "Visa",
+        "times_card": "次卡核销",
+        "voucher": "代金券"
+      }
+    },
+    "clockQr": {
+      "button": "员工打卡",
+      "title": "员工打卡",
+      "helper": "员工打开 Salon OS 员工 App 扫此码",
+      "rotate": "每 {seconds} 秒自动刷新",
+      "qrAlt": "员工打卡二维码",
+      "close": "关闭"
+    },
+    "toast": {
+      "cartEmpty": "购物车为空 · 请先添加项目",
+      "paid": "已收款 · 单号 {sn}"
+    }
+  },
+  "schemes": {
+    "common": {
+      "filterPlaceholder": "按名称筛选",
+      "count": "共 {n} 条",
+      "new": "新建",
+      "actions": "操作",
+      "active": "启用",
+      "inactive": "停用",
+      "outOfStock": "无库存",
+      "empty": "暂无数据",
+      "nameRequired": "名称必填",
+      "updated": "已更新",
+      "created": "已创建",
+      "deleted": "已删除",
+      "cancel": "取消",
+      "save": "保存",
+      "delete": {
+        "title": "确认删除？",
+        "description": "即将删除「{name}」。此操作在 mock 环境下可通过清 localStorage 还原。",
+        "cancel": "取消",
+        "confirm": "删除"
+      }
+    },
+    "tabs": {
+      "card-type": "会员卡类型",
+      "times-card": "次卡",
+      "commission": "提成方案",
+      "integral": "积分配置",
+      "coupon": "优惠券",
+      "gift": "礼品"
+    },
+    "cardType": {
+      "title": "会员卡类型",
+      "subtitle": "定义面额 / 赠送比例 / 有效期",
+      "perpetual": "永久",
+      "col": {
+        "name": "卡名",
+        "faceValue": "面额",
+        "giftRatio": "赠送比例",
+        "validity": "有效期",
+        "status": "状态"
+      },
+      "dialog": {
+        "createTitle": "新建卡类型",
+        "editTitle": "编辑卡类型",
+        "description": "面额为顾客实付 · 赠送比例按 basis points (10 = 0.10%)"
+      },
+      "field": {
+        "name": "卡名",
+        "namePlaceholder": "例：常客 $500 卡",
+        "faceValue": "面额（SGD）",
+        "giftRatio": "赠送比例 bps",
+        "validity": "有效期（天 · 0 = 永久）"
+      }
+    },
+    "timesCard": {
+      "title": "次卡",
+      "subtitle": "打包次数 · 适用项目 · 有效期",
+      "col": {
+        "name": "名称",
+        "totalTimes": "次数",
+        "price": "价格",
+        "services": "适用项目",
+        "validity": "有效期",
+        "status": "状态"
+      },
+      "dialog": {
+        "createTitle": "新建次卡",
+        "editTitle": "编辑次卡",
+        "description": "绑定 1 个或多个项目 · 核销时按单次价记账"
+      },
+      "field": {
+        "name": "次卡名称",
+        "totalTimes": "总次数",
+        "price": "价格（SGD）",
+        "services": "适用项目",
+        "validity": "有效期（天）"
+      }
+    },
+    "commission": {
+      "title": "提成方案",
+      "subtitle": "按角色 × 订单类型 配置提成率",
+      "rateHint": "basis points · 600 = 6.00%（会员默认） · 1000 = 10.00%（散客默认）",
+      "col": {
+        "name": "方案名",
+        "role": "角色",
+        "orderType": "订单类型",
+        "rate": "提成率",
+        "status": "状态"
+      },
+      "dialog": {
+        "createTitle": "新建提成方案",
+        "editTitle": "编辑提成方案",
+        "description": "rate 单位 bps · 600 = 6%"
+      },
+      "field": {
+        "name": "方案名称",
+        "role": "角色",
+        "orderType": "订单类型",
+        "rate": "提成率 bps"
+      },
+      "role": {
+        "stylist": "发型师",
+        "colourist": "染发师",
+        "therapist": "按摩师",
+        "assistant": "助理",
+        "manager": "店长"
+      },
+      "orderType": {
+        "consume_member": "会员消费",
+        "consume_walkin": "散客消费",
+        "topup": "会员充值",
+        "times_card_sale": "次卡销售"
+      }
+    },
+    "integral": {
+      "title": "积分配置",
+      "subtitle": "消费得分 / 兑换规则",
+      "earnRuleDesc": "消费 {spend} 得 {earn} 分",
+      "redeemDesc": "1 分 = {cents} 分钱",
+      "redeemHint": "兑换率按 cents 配置（1 分 = 1 cent 时即 1% 返现）",
+      "col": {
+        "name": "规则名",
+        "earnRule": "得分规则",
+        "redeemRate": "兑换率",
+        "orderTypes": "生效订单",
+        "status": "状态"
+      },
+      "dialog": {
+        "createTitle": "新建积分规则",
+        "editTitle": "编辑积分规则",
+        "description": "规则按订单类型应用 · 可叠加多类型"
+      },
+      "field": {
+        "name": "规则名",
+        "spend": "消费额（SGD）",
+        "earnPoints": "得分",
+        "redeemCents": "1 分 = ? cents",
+        "orderTypes": "生效订单类型"
+      }
+    },
+    "coupon": {
+      "title": "优惠券",
+      "subtitle": "折扣券 / 代金券 / 项目券",
+      "projectQty": "× {n}",
+      "col": {
+        "name": "券名",
+        "kind": "类型",
+        "value": "面值",
+        "threshold": "门槛",
+        "validity": "有效期",
+        "status": "状态"
+      },
+      "dialog": {
+        "createTitle": "新建优惠券",
+        "editTitle": "编辑优惠券",
+        "description": "项目券必须绑定服务项目 · 折扣 bps 表示（2000 = 8 折）"
+      },
+      "field": {
+        "name": "券名",
+        "kind": "类型",
+        "value": "面值",
+        "threshold": "门槛（SGD）",
+        "validity": "有效期（天）",
+        "services": "适用项目"
+      },
+      "valueHint": {
+        "discount": "bps · 2000 = 8 折 · 1000 = 9 折",
+        "voucher": "cents · 5000 = $50",
+        "project": "可用次数"
+      },
+      "kind": {
+        "discount": "折扣券",
+        "voucher": "代金券",
+        "project": "项目券"
+      }
+    },
+    "gift": {
+      "title": "礼品",
+      "subtitle": "积分兑换的实物 · 含库存",
+      "col": {
+        "name": "礼品名",
+        "pointsCost": "所需积分",
+        "stock": "库存",
+        "value": "估值",
+        "status": "状态"
+      },
+      "dialog": {
+        "createTitle": "新建礼品",
+        "editTitle": "编辑礼品",
+        "description": "兑换后自动扣减库存 · 库存为 0 时不再展示"
+      },
+      "field": {
+        "name": "礼品名",
+        "pointsCost": "所需积分",
+        "stock": "库存数量",
+        "value": "估值（SGD）"
+      }
+    }
   },
   "placeholder": {
     "comingSoon": "敬请期待",
