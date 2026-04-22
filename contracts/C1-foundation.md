@@ -19,19 +19,27 @@
    - `@opennextjs/cloudflare` 配置 CF Workers 构建
    - `web/wrangler.toml` 配 Worker 名 `salon-os-web`、Route `salon-os.leonardchow.work`
 
-2. **Tailwind 4 + shadcn/ui**
+2. **Tailwind 4 + shadcn/ui · Claude Design**
    - Tailwind 4（新 `@theme` 语法）
-   - shadcn/ui init（New York style · slate base）
+   - shadcn/ui init（style=Default · base=neutral · CSS vars=Yes · **不走 New York/slate**）
+   - Design tokens 严格按 [`../docs/DESIGN-SYSTEM.md`](../docs/DESIGN-SYSTEM.md) 的 OKLCH 色值 / radius / shadow / 字体 — 直接 copy 该 doc §1 的 `@theme { ... }` 块到 `src/app/globals.css`
+   - Fonts: **Inter** (sans) + **Fraunces** (serif italic for display/headings) + **Geist Mono** — 用 `next/font/google` 加载
    - 先拉 10 个基础组件：`button / input / label / card / dialog / dropdown-menu / sheet / sonner (toast) / form / separator`
-   - Design tokens 在 `src/app/globals.css`（color / typography / spacing / radius）
+   - 每个组件按 DESIGN-SYSTEM §3 "组件硬性约束" 覆写（Button `rounded-xl`、Card `rounded-lg shadow-sm`、Input `rounded-sm`、Dialog `rounded-xl`、ring 用 cinnamon 非 blue）
+   - 写一个 `/demo` 页把 10 个组件罗列一遍，作 design QA 基准
 
-3. **Route Group 分端**（MASTER-PLAN §3）
+3. **Route Group 分端**（MASTER-PLAN §3 · 菜单对齐 mrrjvip，见 [`../docs/MRRJ-REFERENCE.md §1`](../docs/MRRJ-REFERENCE.md)）
    ```
    web/src/app/[locale]/
-     (web)/      桌面/平板 · 默认
+     (web)/      桌面/平板 · 默认 · 主 sidebar 11 项
        page.tsx            登录页 placeholder
-       layout.tsx          含 sidebar (shadcn `sheet` + 菜单 stub)
+       layout.tsx          含 sidebar (shadcn `sheet`) · 导航: dashboard / cashier(POS) / reports / members / staff / inventory / bills / schemes / notify / share / settings
        dashboard/page.tsx  placeholder
+       cashier/page.tsx    POS 收银 placeholder（⭐提一级 · 茂日藏在"单据→消费"下）
+       members/page.tsx
+       staff/page.tsx
+       reports/page.tsx
+       # 其他 placeholder 同上
      (mobile)/   员工 PWA · /m/*
        m/
          layout.tsx        mobile-first · iPhone SE 375×667 优先
@@ -42,13 +50,14 @@
          layout.tsx        极简 · 无 sidebar
          page.tsx          客户主页 placeholder
    ```
-   每页 placeholder 只需 `<h1>` + 说明文字 + 返回链接。
+   每页 placeholder 只需 `<h1>` + 说明文字 + 返回链接。菜单项的中英文在 `messages/*.json` 的 `nav.*` 键里。
 
-4. **next-intl 多语言**（MASTER-PLAN §7）
-   - `src/i18n/routing.ts` 配 `locales: ['zh-CN', 'en', 'ms', 'ta']`, `defaultLocale: 'zh-CN'`
+4. **next-intl 多语言**（MASTER-PLAN §7 · 2026-04-22 收窄）
+   - **只 2 语**：`zh-CN` (默认) + `en` — 砍掉原计划的 ms/ta（Dan Hana 集团员工池不需要）
+   - `src/i18n/routing.ts` 配 `locales: ['zh-CN', 'en']`, `defaultLocale: 'zh-CN'`
    - `src/i18n/request.ts`
    - `middleware.ts` 做 locale 检测 + 重定向
-   - `messages/{zh-CN,en,ms,ta}.json` 先只含 `common.login`, `common.logout`, `common.cancel`, `nav.dashboard`, `nav.settings`（其他键交给 C2-C6 时扩展）
+   - `messages/{zh-CN,en}.json` 先只含 `common.login`, `common.logout`, `common.cancel`, `nav.dashboard`, `nav.settings`, `nav.cashier`, `nav.members`, `nav.staff`（其他键交给 C2-C6 时扩展）
    - 用 `useTranslations` 在登录页和 sidebar 示范一次
 
 5. **PWA 配置**
