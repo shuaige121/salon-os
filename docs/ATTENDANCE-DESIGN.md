@@ -128,23 +128,77 @@ async function fingerprint(): Promise<string> {
 - 100m 以上 → 不拒绝（可能员工在店门口停车场），但 confidence 扣分
 - GPS 失败（用户拒权限 / 室内 signal 差）→ confidence 扣分但不拒绝
 
-## 6. Confidence 打分（0-100）
+## 6. 通过规则（二元 · 硬门槛仅两信号）
 
-| 信号 | 权重 | 得分条件 |
-|---|---:|---|
-| QR 签名 + 未过期 | 必须 | 不通过直接 reject（fake QR / replay） |
-| IP 与 POS 匹配 | **+40** | same public IP as POS within 30s |
-| Device fingerprint 已绑 | +25 | match `attendance_device_binding` |
-| `attendance-bound` cookie 在 | +10 | HttpOnly cookie 未过期、签名合法 |
-| GPS 距店 < 100m | +15 | 带 accuracy metric |
-| GPS 距店 100-500m | +5 | 软扣 |
-| WebRTC 本地 IP 在 private 段 | +5 | bonus (若能读到) |
-| 时间在排班内 | +5 | 可选（有排班数据时） |
+**硬门槛 = IP 匹配 AND GPS 近**，两者同时满足 → **静默通过**（员工 / 店长 / 老板都看不到任何异常）。任一不满足 → 打卡仍"成功"，但**后台给管理层跳提醒**。
 
-**阈值**：
-- ≥ 75 → 绿色 · 通过，不打扰
-- 50-74 → 黄色 · 通过但 flagged，店长日志显示
-- < 50 → 仍返回 "打卡成功"，但 flagged + push 店长审核
+```python
+if qr.expired or qr.invalid_signature or qr.replay_detected:
+    # 只有 QR 本身问题才拒（且仍写 log 给店长审 · 员工看到 "成功"）
+    return silent_pass(flagged=True, reason="qr_bad")
+
+ip_match   = (pos.public_ip == employee_phone.public_ip) within 30s
+gps_near   = employee_gps_distance_to_store_m < 100
+
+if ip_match and gps_near:
+    return silent_pass(flagged=False)   # 👌 不打扰任何人
+else:
+    return silent_pass(flagged=True, missing=[
+        'ip' if not ip_match else None,
+        'gps' if not gps_near else None,
+    ])
+```
+
+**员工端始终看到**："打卡成功 · 早上好, {name}"（Fraunces italic），永不提示"异常 / 请复核"。
+
+### 6.1 其他信号 → 只落库，不触发通知
+
+这些信号**照样采集写到 `attendance.signals_json`**（审计用），但**不参与通过判定**、**不触发管理层提醒**：
+
+- Device fingerprint（首次绑定后记录，不绑定也不拒打卡）
+- User-Agent / OS / browser / screen / hardwareConcurrency
+- WebRTC 本地 IP（有则记，没有不减分）
+- Cookie `att-bound` 在 / 不在
+- 时间是否在排班内
+- GPS accuracy
+
+将来店长/老板打开 flagged 记录点详情 → 能看到所有信号（审计/溯源），但**主动通知只在 `ip_match && gps_near` 失败时触发**。
+
+## 6.5 管理层通知策略
+
+### 6.5.1 什么时候通知
+
+**仅当 `flagged=True` 时**，在两处给管理层提醒（员工不感知）：
+
+1. **老板 / 店长仪表盘实时 badge**
+   - sidebar 里"员工 → 打卡"项右侧红色数字角标（当日未处理 flagged 数）
+   - Dashboard 首页卡片"⚠️ 今日异常打卡 X 条"（点进去到看板）
+
+2. **PWA Push Notification**（老板手机 PWA 装好后）
+   - 触发条件：flagged 单条 **且** 该员工 < 7 天内无历史 flagged（避免重复打扰）
+   - 消息: `{员工名}在{店名}打卡 · {missing 原因简述}` · 点进 deep-link 到 flagged 详情页
+
+### 6.5.2 文案
+
+| 场景 | 管理层看到 |
+|---|---|
+| `missing=['ip']` | 🟡 {员工} 不在店内网打卡（GPS 在店） |
+| `missing=['gps']` | 🟡 {员工} GPS 不在店附近（IP 在店） |
+| `missing=['ip','gps']` | 🔴 {员工} IP + GPS 都异常 |
+| `qr_bad` | 🔴 {员工} 扫了过期/伪造 QR |
+
+### 6.5.3 什么**不**通知
+
+- ✗ Device fingerprint 不匹配 / 新设备（这交给店长手动绑定流程，不打扰老板）
+- ✗ Cookie 不在
+- ✗ 时间异常（排班外不代表作弊，可能临时调班）
+- ✗ UA / 浏览器变化
+
+这些只在老板主动查 flagged 详情时才展开看到。
+
+### 6.5.4 静默日志
+
+所有打卡（含 `flagged=False`）都写 `attendance` + 完整 `signals_json`，保留 2 年（MOM 合规）。老板随时能回溯，但 **不主动推**。
 
 ## 7. Cookie 策略
 
