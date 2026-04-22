@@ -1,0 +1,13 @@
+{
+  "name": "salon-os",
+  "version": "0.0.1",
+  "private": true,
+  "packageManager": "pnpm@10.12.1",
+  "scripts": {
+    "dev:api": "pnpm -C api dev",
+    "dev:web": "pnpm -C web dev",
+    "deploy:api": "pnpm -C api deploy",
+    "deploy:web": "pnpm -C web deploy",
+    "typecheck": "pnpm -r typecheck"
+  }
+}

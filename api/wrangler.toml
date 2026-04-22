@@ -1,0 +1,37 @@
+name = "salon-os-api"
+main = "src/index.ts"
+compatibility_date = "2026-04-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = true
+
+routes = [
+  { pattern = "api.salon-os.leonardchow.work/*", zone_name = "leonardchow.work" }
+]
+
+[vars]
+APP_ENV = "production"
+PUBLIC_BASE_URL = "https://salon-os.leonardchow.work"
+
+[[kv_namespaces]]
+binding = "TOKENS"
+id = "6a901f3069264172b3323978a3e0a36a"
+
+[[kv_namespaces]]
+binding = "CACHE"
+id = "dc9ffbdc6ca141c2985219583cde32fe"
+
+[[r2_buckets]]
+binding = "IMPORTS"
+bucket_name = "salon-os-imports"
+
+[[r2_buckets]]
+binding = "DOCS"
+bucket_name = "salon-os-docs"
+
+[[r2_buckets]]
+binding = "RECEIPTS"
+bucket_name = "salon-os-receipts"
+
+# DB binding will be added after Joe provisions DB in CF dashboard
+# D1 example:       [[d1_databases]] binding = "DB" database_id = "..."
+# Hyperdrive example: [[hyperdrive]] binding = "DB" id = "..."
