@@ -729,5 +729,194 @@
     "collapse": "收起",
     "expand": "展开",
     "langSwitch": "切换语言"
+  },
+  "bills": {
+    "title": "单据",
+    "subtitle": "全部类型单据 · 500 条 demo 数据",
+    "tabs": {
+      "all": "全部",
+      "consume": "消费",
+      "topup": "充值",
+      "open_card": "开卡",
+      "package_sale": "次卡销售",
+      "card_refund": "退款",
+      "voucher": "作废"
+    },
+    "filters": {
+      "dateRange": "日期范围",
+      "store": "门店",
+      "employee": "员工",
+      "payment": "支付方式",
+      "amountMin": "金额下限",
+      "amountMax": "金额上限",
+      "orderSn": "单号模糊搜",
+      "allStores": "全部门店",
+      "allEmployees": "全部员工",
+      "allPayments": "全部支付方式",
+      "clear": "清除筛选",
+      "start": "开始日期",
+      "end": "结束日期"
+    },
+    "columns": {
+      "orderSn": "订单号",
+      "type": "类型",
+      "date": "日期",
+      "store": "门店",
+      "service": "服务员工",
+      "settler": "结算员",
+      "payment": "支付方式",
+      "amount": "金额",
+      "audit": "状态",
+      "actions": "操作"
+    },
+    "audit": {
+      "normal": "正常",
+      "reviewed": "已审",
+      "void": "作废",
+      "abnormal": "异常"
+    },
+    "empty": "没有匹配的单据",
+    "warning": {
+      "refund": "退款",
+      "earlyMorning": "凌晨单"
+    },
+    "pagination": {
+      "next": "下一页",
+      "prev": "上一页",
+      "showing": "共 {count} 条 · 第 {page} 页",
+      "perPage": "每页"
+    },
+    "detail": {
+      "title": "订单详情",
+      "customer": "顾客",
+      "walkIn": "散客",
+      "member": "会员",
+      "lineItems": "服务项目",
+      "payments": "付款拆分",
+      "extension": "扩展字段",
+      "actions": "操作",
+      "print": "打印",
+      "void": "作废",
+      "viewOriginal": "查看原单",
+      "qty": "数量",
+      "unitPrice": "单价",
+      "subtotal": "小计",
+      "commissioned": "分成",
+      "notCommissioned": "不分成",
+      "refundOf": "退款关联原单",
+      "backToList": "返回列表",
+      "notFound": "未找到该订单",
+      "totalAmount": "合计"
+    }
+  },
+  "reports": {
+    "title": "报表",
+    "subtitle": "员工利润 · RFM · 店 P&L · 审计",
+    "menu": {
+      "pnl": "员工 P&L",
+      "rfm": "RFM 分群",
+      "storePnl": "店 P&L",
+      "audit": "审计发现"
+    },
+    "pnl": {
+      "title": "员工 P&L (3 年估算)",
+      "subtitle": "按净贡献排序 · 公式见 BUSINESS-RULES.md",
+      "filters": {
+        "nationality": "国籍",
+        "store": "门店",
+        "hasSalary": "仅显示有薪资数据"
+      },
+      "columns": {
+        "employee": "员工",
+        "nationality": "国籍",
+        "serviceCount": "手工服务数",
+        "serviceRevenue": "服务营收",
+        "monthlyBase": "月底薪",
+        "monthlyCost": "月成本",
+        "est3y": "3 年估算",
+        "profit3y": "净贡献 (3y)",
+        "refundTouches": "退款涉入"
+      },
+      "nat": {
+        "SGP": "新加坡",
+        "MYS": "马来",
+        "CHN": "中国",
+        "other": "其他"
+      },
+      "noSalary": "—",
+      "summary": "共 {total} 位员工 · 盈利 {profit}·亏损 {loss}"
+    },
+    "rfm": {
+      "title": "RFM 会员分群",
+      "subtitle": "按最近消费 (R) · 频次 (F) · 金额 (M) 分 8 类",
+      "columns": {
+        "bucket": "分群",
+        "count": "人数",
+        "avgBalance": "平均余额",
+        "avgConsume": "平均消费次数",
+        "actions": "操作"
+      },
+      "viewMembers": "查看成员",
+      "buckets": {
+        "Champion": "冠军",
+        "Loyal": "忠实",
+        "Regular": "常客",
+        "New": "新客",
+        "AtRisk": "流失风险",
+        "Lost": "已流失",
+        "Dead": "沉睡",
+        "Others": "其他"
+      }
+    },
+    "storePnl": {
+      "title": "门店 P&L",
+      "subtitle": "16 家门店 · 毛营收 / 退款 / 员工成本 / 净利",
+      "columns": {
+        "store": "门店",
+        "gross": "毛营收",
+        "consume": "消费营收",
+        "topup": "充值营收",
+        "package": "次卡销售",
+        "refunds": "退款",
+        "empCost": "员工成本",
+        "net": "净利",
+        "activeDays": "活跃天数"
+      },
+      "maybeClosed": "可能已关店"
+    },
+    "audit": {
+      "title": "审计发现",
+      "subtitle": "异常单据 / 数据不符 / 支付清洗建议",
+      "sections": {
+        "earlyRefunds": "凌晨可疑退款",
+        "consumeAmount": "会员消费金额不符",
+        "consumeCount": "会员消费次数不符",
+        "paymentVariants": "支付方式变体清洗"
+      },
+      "descriptions": {
+        "earlyRefunds": "06:00 前 · 单笔 > $100 · 共 {total} 条",
+        "consumeAmount": "consumeAmount vs 订单实际 · 差额 > $500 · 共 {total} 位",
+        "consumeCount": "consumeCount vs 订单次数 · 差 > 5 · 共 {total} 位",
+        "paymentVariants": "28 raw 变体 → 归一化建议"
+      },
+      "columns": {
+        "orderSn": "订单号",
+        "store": "门店",
+        "amount": "金额",
+        "time": "时间",
+        "employee": "员工",
+        "memberId": "会员 ID",
+        "memberName": "姓名",
+        "mobile": "手机",
+        "recorded": "记录值",
+        "actual": "实际值",
+        "diff": "差值",
+        "raw": "原始值",
+        "normalised": "归一化",
+        "occurrences": "出现次数",
+        "total": "总金额"
+      },
+      "showing": "显示前 {shown} 条 / 共 {total}"
+    }
   }
 }
