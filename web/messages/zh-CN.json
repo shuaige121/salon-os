@@ -537,6 +537,185 @@
     "clock": "打卡",
     "clockSub": "扫 QR · 开启今天"
   },
+  "staff": {
+    "title": "员工",
+    "newEmployee": "新增员工",
+    "filters": {
+      "all": "全部",
+      "store": "归属店",
+      "allStores": "全部门店",
+      "nationality": "国籍",
+      "hasSalary": "已录薪资",
+      "status": "状态",
+      "active": "在职",
+      "resigned": "已离职",
+      "search": "搜索姓名或手机"
+    },
+    "table": {
+      "name": "姓名",
+      "store": "归属店",
+      "nationality": "国籍",
+      "base": "月底薪",
+      "hasSalary": "薪资",
+      "status": "状态",
+      "actions": "操作",
+      "view": "查看",
+      "edit": "编辑",
+      "bindDevice": "绑定新设备",
+      "noSalary": "无数据",
+      "empty": "暂无员工"
+    },
+    "detail": {
+      "back": "返回员工列表",
+      "code": "工号",
+      "mobile": "手机",
+      "store": "归属店",
+      "nationality": "国籍",
+      "status": "状态",
+      "hiredAt": "雇佣日期",
+      "nric": "NRIC",
+      "nricLocked": "仅财务可见",
+      "tabs": {
+        "salary": "薪资",
+        "schedule": "排班",
+        "attendance": "打卡",
+        "commission": "提成方案",
+        "devices": "指纹 / 设备"
+      },
+      "salary": {
+        "base": "月底薪",
+        "levy": "MOM Levy",
+        "cpfEmployer": "CPF 雇主 17%",
+        "monthlyTotalCost": "月总成本",
+        "est3y": "3 年估算成本",
+        "profit3y": "净贡献 (3 年)",
+        "monthlyTable": "月份细目",
+        "month": "月份",
+        "base2": "底薪",
+        "levy2": "Levy",
+        "cpf": "CPF",
+        "total": "总成本",
+        "noData": "尚未录入薪资数据"
+      },
+      "schedule": {
+        "title": "周排班",
+        "days": {
+          "mon": "周一",
+          "tue": "周二",
+          "wed": "周三",
+          "thu": "周四",
+          "fri": "周五",
+          "sat": "周六",
+          "sun": "周日"
+        },
+        "off": "休息",
+        "noData": "尚未排班"
+      },
+      "attendance": {
+        "title": "近 30 天打卡",
+        "date": "日期",
+        "clockIn": "上班",
+        "clockOut": "下班",
+        "confidence": "置信度",
+        "signals": "信号",
+        "flagged": "已标记",
+        "noData": "无打卡记录"
+      },
+      "commission": {
+        "title": "当前提成方案",
+        "role": "角色",
+        "member": "会员消费 / 充值 / 次卡",
+        "walkIn": "散客消费",
+        "tiers": "阶梯奖励",
+        "tier": "月服务营收 ≥",
+        "bonus": "额外 +"
+      },
+      "devices": {
+        "title": "已绑定设备",
+        "fp": "设备指纹",
+        "label": "机型",
+        "boundAt": "绑定时间",
+        "lastSeen": "最近使用",
+        "revoke": "撤销",
+        "bindNew": "+ 绑定新设备",
+        "empty": "尚无已绑定设备"
+      }
+    },
+    "attendanceBoard": {
+      "title": "打卡看板",
+      "subtitle": "店长审核 · flagged 打卡需要人工复核",
+      "tabs": {
+        "all": "全部",
+        "flagged": "仅 flagged",
+        "today": "今日"
+      },
+      "table": {
+        "date": "日期",
+        "employee": "员工",
+        "store": "店",
+        "clockIn": "上班",
+        "missing": "缺失",
+        "signals": "信号",
+        "signalsDetail": "详情",
+        "flagged": "flagged",
+        "confidence": "置信度",
+        "actions": "操作",
+        "approve": "手动通过",
+        "reject": "驳回",
+        "reclock": "要求重打卡"
+      },
+      "missing": {
+        "ip": "IP",
+        "gps": "GPS"
+      },
+      "empty": "没有匹配的打卡记录",
+      "signalDialog": {
+        "title": "打卡信号详情",
+        "ip": "公网 IP 匹配",
+        "gps": "GPS 100m 围栏",
+        "deviceFp": "设备指纹已绑定",
+        "cookie": "cookie 仍有效",
+        "ua": "UA / 屏幕一致",
+        "close": "关闭"
+      }
+    },
+    "bindDialog": {
+      "title": "绑定新设备",
+      "sub": "让员工在 5 分钟内用手机扫下方二维码 · 店长签后生效",
+      "expires": "剩余 {seconds}s",
+      "refresh": "刷新",
+      "done": "完成"
+    }
+  },
+  "clock": {
+    "tabs": {
+      "clock": "打卡",
+      "history": "历史"
+    },
+    "cta": "扫码打卡",
+    "ctaSub": "对准 POS 屏幕上的二维码",
+    "scanning": "识别中…",
+    "processing": "正在上传…",
+    "cancel": "取消",
+    "retry": "重新扫码",
+    "success": {
+      "title": "打卡成功",
+      "greeting": "早上好, {name}",
+      "evening": "晚上好, {name}",
+      "reclock": "再次打卡"
+    },
+    "flaggedHint": "需要店长复核",
+    "cameraError": "无法访问摄像头 · 请在浏览器设置里开启权限",
+    "geoError": "未能获取位置 · 已以较低置信度提交",
+    "scannerFallback": "使用 ZXing 回退扫码器",
+    "history": {
+      "title": "最近 30 天",
+      "date": "日期",
+      "in": "上班",
+      "out": "下班",
+      "empty": "暂无记录"
+    }
+  },
   "public": {
     "welcome": "欢迎访客",
     "placeholder": "Dan Hana 客户查询入口"

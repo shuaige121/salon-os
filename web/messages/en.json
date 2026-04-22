@@ -537,6 +537,185 @@
     "clock": "Clock",
     "clockSub": "Scan QR · start your day"
   },
+  "staff": {
+    "title": "Staff",
+    "newEmployee": "New employee",
+    "filters": {
+      "all": "All",
+      "store": "Store",
+      "allStores": "All stores",
+      "nationality": "Nationality",
+      "hasSalary": "Salary on file",
+      "status": "Status",
+      "active": "Active",
+      "resigned": "Resigned",
+      "search": "Search by name or mobile"
+    },
+    "table": {
+      "name": "Name",
+      "store": "Store",
+      "nationality": "Nat.",
+      "base": "Monthly base",
+      "hasSalary": "Salary",
+      "status": "Status",
+      "actions": "Actions",
+      "view": "View",
+      "edit": "Edit",
+      "bindDevice": "Bind device",
+      "noSalary": "No data",
+      "empty": "No employees"
+    },
+    "detail": {
+      "back": "Back to staff",
+      "code": "ID",
+      "mobile": "Mobile",
+      "store": "Store",
+      "nationality": "Nationality",
+      "status": "Status",
+      "hiredAt": "Hired on",
+      "nric": "NRIC",
+      "nricLocked": "Finance only",
+      "tabs": {
+        "salary": "Salary",
+        "schedule": "Schedule",
+        "attendance": "Attendance",
+        "commission": "Commission",
+        "devices": "Devices"
+      },
+      "salary": {
+        "base": "Monthly base",
+        "levy": "MOM Levy",
+        "cpfEmployer": "Employer CPF 17%",
+        "monthlyTotalCost": "Monthly total cost",
+        "est3y": "3-year est. cost",
+        "profit3y": "Net contribution (3y)",
+        "monthlyTable": "Monthly breakdown",
+        "month": "Month",
+        "base2": "Base",
+        "levy2": "Levy",
+        "cpf": "CPF",
+        "total": "Total",
+        "noData": "No salary data on file"
+      },
+      "schedule": {
+        "title": "Weekly roster",
+        "days": {
+          "mon": "Mon",
+          "tue": "Tue",
+          "wed": "Wed",
+          "thu": "Thu",
+          "fri": "Fri",
+          "sat": "Sat",
+          "sun": "Sun"
+        },
+        "off": "Off",
+        "noData": "No roster yet"
+      },
+      "attendance": {
+        "title": "Last 30 days",
+        "date": "Date",
+        "clockIn": "Clock in",
+        "clockOut": "Clock out",
+        "confidence": "Conf.",
+        "signals": "Signals",
+        "flagged": "Flagged",
+        "noData": "No records"
+      },
+      "commission": {
+        "title": "Active scheme",
+        "role": "Role",
+        "member": "Member consume / topup / package",
+        "walkIn": "Walk-in",
+        "tiers": "Tier ladder",
+        "tier": "Monthly revenue ≥",
+        "bonus": "bonus +"
+      },
+      "devices": {
+        "title": "Bound devices",
+        "fp": "Fingerprint",
+        "label": "Device",
+        "boundAt": "Bound at",
+        "lastSeen": "Last seen",
+        "revoke": "Revoke",
+        "bindNew": "+ Bind new device",
+        "empty": "No bound devices"
+      }
+    },
+    "attendanceBoard": {
+      "title": "Attendance board",
+      "subtitle": "Manager review · flagged punches need a second look",
+      "tabs": {
+        "all": "All",
+        "flagged": "Flagged",
+        "today": "Today"
+      },
+      "table": {
+        "date": "Date",
+        "employee": "Employee",
+        "store": "Store",
+        "clockIn": "Clock in",
+        "missing": "Missing",
+        "signals": "Signals",
+        "signalsDetail": "Detail",
+        "flagged": "Flagged",
+        "confidence": "Conf.",
+        "actions": "Actions",
+        "approve": "Approve",
+        "reject": "Reject",
+        "reclock": "Re-clock"
+      },
+      "missing": {
+        "ip": "IP",
+        "gps": "GPS"
+      },
+      "empty": "No matching punches",
+      "signalDialog": {
+        "title": "Punch signals",
+        "ip": "Public IP match",
+        "gps": "Within 100m of store",
+        "deviceFp": "Device fingerprint bound",
+        "cookie": "Cookie still valid",
+        "ua": "UA / screen consistent",
+        "close": "Close"
+      }
+    },
+    "bindDialog": {
+      "title": "Bind new device",
+      "sub": "Ask the employee to scan within 5 minutes · manager co-signs on submit",
+      "expires": "{seconds}s left",
+      "refresh": "Refresh",
+      "done": "Done"
+    }
+  },
+  "clock": {
+    "tabs": {
+      "clock": "Clock in",
+      "history": "History"
+    },
+    "cta": "Scan to clock in",
+    "ctaSub": "Aim at the QR on the POS screen",
+    "scanning": "Scanning…",
+    "processing": "Uploading…",
+    "cancel": "Cancel",
+    "retry": "Scan again",
+    "success": {
+      "title": "Clocked in",
+      "greeting": "Good morning, {name}",
+      "evening": "Good evening, {name}",
+      "reclock": "Clock again"
+    },
+    "flaggedHint": "Needs manager review",
+    "cameraError": "Camera unavailable · enable permission in browser settings",
+    "geoError": "Location unavailable · submitted with lower confidence",
+    "scannerFallback": "Using ZXing fallback scanner",
+    "history": {
+      "title": "Last 30 days",
+      "date": "Date",
+      "in": "In",
+      "out": "Out",
+      "empty": "No records yet"
+    }
+  },
   "public": {
     "welcome": "Welcome",
     "placeholder": "Dan Hana customer self-service"

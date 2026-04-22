@@ -5,23 +5,47 @@
  *   BIGINT serialisation on write).
  * - GST: tax-inclusive 9 / 109 split (SG standard).
  * - Format: `tabular-nums` + 2 decimal places; currency default SGD.
+ *
+ * Merged A2 (cashier/schemes) + A4 (staff/salary) helpers. Callers pass either
+ * app-locale (`'zh-CN' | 'en'`) or BCP-47 (`'zh-SG' | 'en-SG'`); both fall
+ * through to Intl.NumberFormat so either shape works.
  */
 
-const SGD_FORMATTER_ZH = new Intl.NumberFormat('zh-SG', {
-  style: 'currency',
-  currency: 'SGD',
-  minimumFractionDigits: 2
-});
-const SGD_FORMATTER_EN = new Intl.NumberFormat('en-SG', {
-  style: 'currency',
-  currency: 'SGD',
-  minimumFractionDigits: 2
-});
+const FORMATTERS: Record<string, Intl.NumberFormat> = {};
 
-/** Format cents as SGD string. Locale-aware, locale argument optional. */
-export function formatCents(cents: number, locale: 'zh-CN' | 'en' = 'zh-CN'): string {
-  const fmt = locale === 'zh-CN' ? SGD_FORMATTER_ZH : SGD_FORMATTER_EN;
-  return fmt.format(cents / 100);
+function fmtFor(locale: string): Intl.NumberFormat {
+  // Normalise app-locale aliases into SG BCP-47 tags the browser speaks.
+  const resolved = locale === 'zh-CN' ? 'zh-SG' : locale === 'en' ? 'en-SG' : locale;
+  if (!FORMATTERS[resolved]) {
+    FORMATTERS[resolved] = new Intl.NumberFormat(resolved, {
+      style: 'currency',
+      currency: 'SGD',
+      currencyDisplay: 'symbol',
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2
+    });
+  }
+  return FORMATTERS[resolved]!;
+}
+
+/** Format cents as SGD string. Locale-aware; accepts app-locale or BCP-47. */
+export function formatCents(
+  cents: number | null | undefined,
+  locale: string = 'zh-CN'
+): string {
+  if (cents === null || cents === undefined || Number.isNaN(cents)) return '—';
+  return fmtFor(locale).format(cents / 100);
+}
+
+/** Compact thousand-separator variant — no SGD prefix. Used in stat rows. */
+export function formatCentsCompact(cents: number | null | undefined): string {
+  if (cents === null || cents === undefined || Number.isNaN(cents)) return '—';
+  const sign = cents < 0 ? '-' : '';
+  const abs = Math.abs(cents / 100);
+  return `${sign}$${abs.toLocaleString('en-US', {
+    maximumFractionDigits: 2,
+    minimumFractionDigits: 2
+  })}`;
 }
 
 /** GST portion (cents) from tax-inclusive gross · 9 / 109. Rounds to nearest cent. */
