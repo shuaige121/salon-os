@@ -8,12 +8,20 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { Link } from '@/i18n/navigation';
 import { cn } from '@/lib/utils';
-import { EMPLOYEE_PNL } from '@/lib/fixtures/reports';
-import type { EmployeePnlRow, Nationality } from '@/lib/fixtures/types';
+import {
+  buildEmployeePnlFromOrders,
+  type EmployeePnlDerivedRow
+} from '@/lib/fixtures/reports';
+import type { Nationality } from '@/lib/fixtures/types';
 import { formatCents, formatNumber } from '@/lib/fixtures/format';
 
-async function fetchPnl(): Promise<EmployeePnlRow[]> {
-  return EMPLOYEE_PNL;
+/**
+ * Fetcher derives rows from the ORDERS fixture (AF4 · task #1). When the API
+ * lands this swaps to a network call; the `EmployeePnlDerivedRow` shape is a
+ * pure superset of `EmployeePnlRow`, so the table code is stable.
+ */
+async function fetchPnl(): Promise<EmployeePnlDerivedRow[]> {
+  return buildEmployeePnlFromOrders();
 }
 
 const NATIONALITIES: Array<Nationality | 'all'> = [
