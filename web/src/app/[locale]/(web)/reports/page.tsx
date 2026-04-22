@@ -1,12 +1,10 @@
-import { getTranslations } from 'next-intl/server';
-import { PlaceholderPage } from '@/components/app/placeholder-page';
+import { redirect } from '@/i18n/navigation';
 
-export default async function ReportsPage({
+export default async function ReportsIndexPage({
   params
 }: {
   params: Promise<{ locale: string }>;
 }) {
   const { locale } = await params;
-  const t = await getTranslations({ locale, namespace: 'nav' });
-  return <PlaceholderPage title={t('reports')} agent="A5" />;
+  redirect({ href: '/reports/pnl', locale });
 }
