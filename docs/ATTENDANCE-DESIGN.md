@@ -120,13 +120,80 @@ async function fingerprint(): Promise<string> {
 - 后续扫码 → fingerprint 匹配 `attendance_device_binding` 表 → 自动通过
 - 换机 → 店长面板手动 revoke 旧 + 绑新（5 分钟冷却，防刷绑）
 
-## 5. GPS 围栏
+## 5. GPS 围栏 · 机器记忆策略（2026-04-22 更新）
 
 - 每个店在 `stores.latitude / longitude` 记录店址
-- 手机 PWA 调 `navigator.geolocation.getCurrentPosition({enableHighAccuracy:true, timeout:8000})`
-- 距离 < 100m → 通过
-- 100m 以上 → 不拒绝（可能员工在店门口停车场），但 confidence 扣分
-- GPS 失败（用户拒权限 / 室内 signal 差）→ confidence 扣分但不拒绝
+- 距离 < 100m → 通过；>100m → flagged 但仍 silent pass
+- GPS 失败（拒权限 / 室内）→ flagged 但不拒绝
+
+### 5.1 GPS 缓存（关键 · 员工体验）
+
+**不要每次扫码都重新定位** · 机器记忆 3 层：
+
+```ts
+// web/src/lib/attendance/geo.ts
+async function getPositionSmart(): Promise<GeolocationPosition | null> {
+  // 1) 最先尝试 maximumAge=5min 的 cached fix（浏览器内置缓存）
+  try {
+    return await new Promise((resolve, reject) => {
+      navigator.geolocation.getCurrentPosition(resolve, reject, {
+        enableHighAccuracy: false,       // 先要快的
+        maximumAge: 5 * 60 * 1000,       // 5 分钟内的 cache 直接用
+        timeout: 2000,                   // 2s 不出就 fallback
+      });
+    });
+  } catch {}
+
+  // 2) IndexedDB 里的上次成功定位（跨会话持久 · 我们自己存）
+  const stored = await idb.get('last-known-position');
+  if (stored && Date.now() - stored.ts < 30 * 60 * 1000) {
+    // 30 分钟内的 stored fix 仍可用 (flagged=false if distance OK)
+    // 后台同步发起高精度请求更新缓存, 不阻塞 UI
+    kickBackgroundRefresh();
+    return stored.position;
+  }
+
+  // 3) 真要重新定位 (首次 / 超 30min / cache miss)
+  return await new Promise((resolve, reject) => {
+    navigator.geolocation.getCurrentPosition(resolve, reject, {
+      enableHighAccuracy: true,
+      maximumAge: 0,
+      timeout: 8000,
+    });
+  });
+}
+
+// 后台静默刷新 cache
+function kickBackgroundRefresh() {
+  navigator.geolocation.getCurrentPosition(
+    (pos) => idb.set('last-known-position', { position: pos, ts: Date.now() }),
+    () => {},
+    { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 }
+  );
+}
+```
+
+### 5.2 权限状态机器记忆
+
+用 `Permissions API` 查权限是否 `granted`，granted 过一次后默认放行不再弹：
+
+```ts
+const perm = await navigator.permissions.query({ name: 'geolocation' });
+if (perm.state === 'prompt') {
+  // 首次进 /m/clock 预先 prompt 一次 (不是扫码后才问)
+  // UI: 引导页 "Salon OS 需要定位来确认您在店内" + "允许" 按钮
+}
+// state === 'granted' → 静默用 cache
+// state === 'denied' → 提示员工去设置开启 (flagged but silent pass)
+```
+
+### 5.3 watchPosition · 扫码前已就绪
+
+进入 `/m/clock` 页面时立刻 `navigator.geolocation.watchPosition(cb)`，持续更新 cache。员工扫码那一刻，GPS 已在手，无需等待。页面卸载 / 10 分钟无活动 → `clearWatch` 省电。
+
+### 5.4 Store location 也本地 cache
+
+`stores.latitude/longitude` 从 API 拉回后存 IndexedDB。离线时也能算距离。每 24h refresh。
 
 ## 6. 通过规则（二元 · 硬门槛仅两信号）
 
