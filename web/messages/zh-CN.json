@@ -824,7 +824,9 @@
       "filters": {
         "nationality": "国籍",
         "store": "门店",
-        "hasSalary": "仅显示有薪资数据"
+        "hasSalary": "仅显示有薪资数据",
+        "filter_status": "状态筛选",
+        "status_all": "全部（默认）"
       },
       "columns": {
         "employee": "员工",
