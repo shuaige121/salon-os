@@ -58,16 +58,19 @@
 | id | string | mrrj 内部 id |
 | name | string | 姓名 |
 | stores | string[] | 可工作的店（多对多快照） |
-| serviceOrders | int | 作为服务员工的订单数 |
-| serviceRevenue | decimal | 服务营收 |
-| createOrders | int | 制单数（结算员身份） |
-| createAmount | decimal | 制单金额 |
+| **serviceCountConsume** | int | ⭐**手工服务数** = `type='consume' AND serviceEmployee=她 AND is_refund=0 → COUNT`（不含充值/开卡/次卡销售 · 反映"做了多少手工活"） |
+| serviceOrders | int | 全类型服务单数（含 topup/open_card/package_sale · `is_refund=0`） |
+| serviceRevenue | decimal | 服务营收 · 已扣退款 |
+| createOrders | int | 制单数（结算员身份） · 只展示不入 profit |
+| createAmount | decimal | 制单金额 · 只展示不入 profit |
 | refundTouches | int | 涉及退款笔数（审计预警用） |
+| nationality | enum | 'SGP' \| 'MYS' \| 'CHN' \| 'other' · 驱动成本公式（见 BUSINESS-RULES） |
 | monthlyBase | decimal\|null | 月底薪（null = 无薪资数据，dashboard 359 人中只 43 有） |
+| levyCentsMonthly | int\|null | MOM FWL/WP/SP 月 levy (cents) · CHN 和 MYS 都有 |
 | hasSalary | bool | 是否录了薪资 |
-| monthlyTotalCost | decimal | 月总成本（按 `docs/BUSINESS-RULES.md` 国籍规则算 · 待修） |
+| monthlyTotalCost | decimal | 月总成本 = monthlyBase + $2000 店租 + nationality_overhead（见 BUSINESS-RULES） |
 | estTotalCost3y | decimal | 3 年估算 = monthlyTotalCost × 36 |
-| profit3y | decimal | 净贡献 3 年 = serviceRevenue + createAmount − estTotalCost3y |
+| **profit3y** | decimal | ⭐净贡献 3 年 = **serviceRevenue − estTotalCost3y**（**不加** createAmount，防止服务+结算双算） |
 
 ### 2.3 门店 (Store)
 
