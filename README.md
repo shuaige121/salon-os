@@ -40,6 +40,27 @@
 Claude (PM / builder) + 5 并行设计 Agent（Sonnet）+ 3 并行 i18n Agent。Joe 做商业决策 + 数据采集 + UAT。
 详见 [`docs/MASTER-PLAN.md §11`](./docs/MASTER-PLAN.md#11-agent-工作分工合同)。
 
+## Development
+
+```bash
+pnpm install                   # once — installs api/ + web/ + shared/
+
+# web (Next.js 15 + Tailwind 4 + shadcn/ui · Claude Design)
+pnpm -F web dev                # → http://localhost:3000 → /zh-CN/login
+pnpm -F web build              # production Next.js build
+pnpm -F web preview            # opennext + wrangler preview
+pnpm -F web deploy:dry         # wrangler deploy --dry-run (no upload)
+pnpm -F web deploy             # push to salon-os.leonardchow.work
+
+# api (Hono worker)
+pnpm -F @salon-os/api dev      # wrangler dev
+pnpm -F @salon-os/api deploy   # wrangler deploy
+```
+
+Design tokens live in `web/src/app/globals.css` (source: [`docs/DESIGN-SYSTEM.md`](./docs/DESIGN-SYSTEM.md)).
+Shared domain types in [`shared/types/index.ts`](./shared/types/index.ts).
+Foundation rundown: [`contracts/FOUNDATION-DELIVERABLES.md`](./contracts/FOUNDATION-DELIVERABLES.md).
+
 ## License
 
 Private · All rights reserved · Joe Chow 2026

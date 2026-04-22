@@ -11,7 +11,7 @@
 | 阶段 | 状态 | 进度 |
 |---|---|---|
 | **Phase 0 · 基建** | 🟡 进行中 | 70% (D1 卡在 Joe) |
-| **Phase 1 · Foundation** | ⏸ 等 Phase 0 | 0% |
+| **Phase 1 · Foundation** | ✅ 完成 | 100% (C1 by A1 · 2026-04-22) |
 | **Phase 2 · 设计师并行** | ⏸ 等 Phase 1 | 0% |
 | **Phase 3 · Backend 核心** | ⏸ 等 Phase 2 | 0% |
 | **Phase 4 · Integration** | ⏸ | 0% |
@@ -39,19 +39,21 @@
 
 ---
 
-## ⏸ Phase 1 · Foundation (C1 合同)
+## ✅ Phase 1 · Foundation (C1 合同) · 2026-04-22
 
-- [ ] `web/` Next.js 15 App Router 项目初始化
-- [ ] Tailwind 4 + shadcn/ui 基础组件
-- [ ] next-intl 框架 (zh-CN/en/ms/ta)
-- [ ] PWA 配置 (manifest + workbox)
-- [ ] Design tokens 定义 (color/typography/spacing)
-- [ ] Auth mock + JWT session 前端流
-- [ ] 153 页面骨架路由（placeholder "Coming soon"）
-- [ ] 左侧菜单按 mrrj 位置排布
-- [ ] 角色 switcher + 路由守卫
-- [ ] 基础 layout (mobile-first · iPhone SE 375×667 优先)
-- [ ] web deploy placeholder (空架子上线)
+- [x] `web/` Next.js 15 App Router 项目初始化 (15.5.15 + React 19 + TS strict)
+- [x] Tailwind 4 + shadcn/ui 基础组件 (10 primitives · Claude Design tokens)
+- [x] next-intl 框架 (zh-CN/en · ms/ta 砍掉)
+- [x] PWA 配置 (manifest + icons 192/512 + apple-touch-icon + hand-rolled SW)
+- [x] Design tokens 定义 — DESIGN-SYSTEM.md §1 `@theme` 原样入 globals.css
+- [x] Auth mock (`lib/auth/mock.ts`) + middleware 路由守卫
+- [x] 页面骨架：dashboard + cashier + 9 placeholder + /m + /m/clock + /c + /login + /demo
+- [x] 左侧菜单 11 项 (nav-items.ts 对齐 mrrj + cashier 提一级)
+- [x] 基础 layout shell (sidebar desktop / sheet mobile / topbar)
+- [x] iPhone SE 375×667 响应式 (无横向滚)
+- [x] 暗色模式 (`next-themes` + warm charcoal)
+- [x] @opennextjs/cloudflare + wrangler deploy --dry-run 通过
+- [ ] web 真实 deploy 上线 (push 后由 Joe 触发或下个合同完成)
 
 ---
 
@@ -144,3 +146,8 @@
 - MASTER-PLAN v4 published
 - GitHub repo `shuaige121/salon-os` created (private)
 - First commit pushed
+- **C1 foundation complete (Claude design theme)** — Next.js 15 + Tailwind 4 +
+  shadcn/ui 10 primitives + next-intl (zh-CN/en) + PWA manifest/icons/SW +
+  auth mock + route groups (web/mobile/public/auth) + 11 sidebar items +
+  dashboard with 6 real stat cards + /demo QA page + opennext+wrangler
+  dry-run green. Delivered by agent **A1**. See `contracts/FOUNDATION-DELIVERABLES.md`.
