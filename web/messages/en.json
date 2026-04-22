@@ -824,7 +824,9 @@
       "filters": {
         "nationality": "Nationality",
         "store": "Store",
-        "hasSalary": "Has salary data only"
+        "hasSalary": "Has salary data only",
+        "filter_status": "Filter by status",
+        "status_all": "All (default)"
       },
       "columns": {
         "employee": "Employee",
@@ -835,7 +837,11 @@
         "monthlyCost": "Monthly cost",
         "est3y": "3y estimate",
         "profit3y": "Profit (3y)",
-        "refundTouches": "Refund touches"
+        "refundTouches": "Refund touches",
+        "firstOrder": "First order",
+        "lastOrder": "Last order",
+        "tenureMonths": "Tenure (months)",
+        "status": "Status"
       },
       "nat": {
         "SGP": "Singaporean",
@@ -844,6 +850,9 @@
         "other": "Other"
       },
       "noSalary": "—",
+      "status_active": "Active",
+      "status_inactive": "Inactive?",
+      "status_unknown": "No orders",
       "summary": "{total} employees · profit {profit} · loss {loss}"
     },
     "rfm": {
