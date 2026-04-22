@@ -1,0 +1,74 @@
+{
+  "common": {
+    "login": "Log in",
+    "logout": "Log out",
+    "cancel": "Cancel",
+    "confirm": "Confirm",
+    "save": "Save",
+    "loading": "Loading…",
+    "appName": "Salon OS"
+  },
+  "nav": {
+    "dashboard": "Home",
+    "cashier": "Cashier",
+    "reports": "Reports",
+    "members": "Members",
+    "staff": "Staff",
+    "inventory": "Inventory",
+    "bills": "Bills",
+    "schemes": "Schemes",
+    "notify": "Notify",
+    "share": "Share",
+    "settings": "Settings"
+  },
+  "login": {
+    "title": "Good morning",
+    "subtitle": "Sign in to manage your salon",
+    "mobile": "Mobile",
+    "mobilePlaceholder": "+65 9xxx xxxx",
+    "password": "Password",
+    "submit": "Log in",
+    "hint": "Demo mode — any password works. Mobile prefix picks the role."
+  },
+  "dashboard": {
+    "greeting": "Good morning",
+    "greetingNamed": "Good morning, {name}",
+    "subtitle": "Today is {date}",
+    "stats": {
+      "members": "Total members",
+      "orders": "Total orders",
+      "cardLiability": "Card liability",
+      "stores": "Active stores",
+      "todayRevenue": "Today revenue",
+      "activeStaff": "Active staff"
+    }
+  },
+  "cashier": {
+    "title": "Cashier POS",
+    "placeholder": "Delivered by A2"
+  },
+  "placeholder": {
+    "comingSoon": "Coming soon",
+    "wipBy": "Delivered by {agent}",
+    "backHome": "Back to home"
+  },
+  "mobile": {
+    "welcome": "Staff workspace",
+    "clock": "Clock",
+    "clockSub": "Scan QR · start your day"
+  },
+  "public": {
+    "welcome": "Welcome",
+    "placeholder": "Dan Hana customer self-service"
+  },
+  "topbar": {
+    "tenant": "new gen101 · Enterprise",
+    "switch": "Switch entity / store",
+    "theme": "Theme"
+  },
+  "sidebar": {
+    "collapse": "Collapse",
+    "expand": "Expand",
+    "langSwitch": "Switch language"
+  }
+}

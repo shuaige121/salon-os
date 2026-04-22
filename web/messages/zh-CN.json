@@ -1,0 +1,74 @@
+{
+  "common": {
+    "login": "登录",
+    "logout": "退出登录",
+    "cancel": "取消",
+    "confirm": "确认",
+    "save": "保存",
+    "loading": "加载中…",
+    "appName": "Salon OS"
+  },
+  "nav": {
+    "dashboard": "首页",
+    "cashier": "收银",
+    "reports": "报表",
+    "members": "会员",
+    "staff": "员工",
+    "inventory": "库存",
+    "bills": "单据",
+    "schemes": "方案",
+    "notify": "通知",
+    "share": "共享",
+    "settings": "设置"
+  },
+  "login": {
+    "title": "早上好",
+    "subtitle": "登录 Salon OS 管理你的店",
+    "mobile": "手机号",
+    "mobilePlaceholder": "+65 9xxx xxxx",
+    "password": "密码",
+    "submit": "登录",
+    "hint": "Demo 模式：任意密码都可登录 · 手机号前缀决定角色"
+  },
+  "dashboard": {
+    "greeting": "早上好",
+    "greetingNamed": "早上好，{name}",
+    "subtitle": "今天是 {date}",
+    "stats": {
+      "members": "会员总数",
+      "orders": "订单总数",
+      "cardLiability": "卡金负债",
+      "stores": "在营门店",
+      "todayRevenue": "今日营收",
+      "activeStaff": "在班员工"
+    }
+  },
+  "cashier": {
+    "title": "收银 POS",
+    "placeholder": "敬请 A2 交付"
+  },
+  "placeholder": {
+    "comingSoon": "敬请期待",
+    "wipBy": "敬请 {agent} 交付",
+    "backHome": "返回首页"
+  },
+  "mobile": {
+    "welcome": "员工工作台",
+    "clock": "打卡",
+    "clockSub": "扫 QR · 开启今天"
+  },
+  "public": {
+    "welcome": "欢迎访客",
+    "placeholder": "Dan Hana 客户查询入口"
+  },
+  "topbar": {
+    "tenant": "new gen101-企业",
+    "switch": "切换企业 / 门店",
+    "theme": "主题"
+  },
+  "sidebar": {
+    "collapse": "收起",
+    "expand": "展开",
+    "langSwitch": "切换语言"
+  }
+}
