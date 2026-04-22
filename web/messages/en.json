@@ -45,7 +45,337 @@
   },
   "cashier": {
     "title": "Cashier POS",
-    "placeholder": "Delivered by A2"
+    "subtitle": "Tickets · payments · times-card redemption — all in one",
+    "payNow": "Charge {amount}",
+    "docKindHint": "Document type: {kind}",
+    "docType": {
+      "label": "Document type",
+      "consume": "Consume",
+      "topup": "Top-up",
+      "open_card": "Open card",
+      "times_card_sale": "Times-card sale"
+    },
+    "customer": {
+      "title": "Customer",
+      "walkin": "Walk-in",
+      "searchPlaceholder": "Search mobile / name",
+      "empty": "No matching customer",
+      "clear": "Clear customer",
+      "balance": "Card balance",
+      "timesCard": "Times left",
+      "timesUnit": "uses",
+      "lastVisit": "Last visit",
+      "tag": {
+        "champion": "Champion",
+        "loyal": "Loyal",
+        "regular": "Regular",
+        "atRisk": "At risk",
+        "newbie": "New",
+        "vip": "VIP"
+      }
+    },
+    "services": {
+      "title": "Services",
+      "searchPlaceholder": "Filter services",
+      "empty": "No services match",
+      "category": {
+        "all": "All",
+        "haircut": "Haircut",
+        "color": "Colour",
+        "perm": "Perm",
+        "spa": "Spa",
+        "nail": "Nail",
+        "other": "Other"
+      }
+    },
+    "cart": {
+      "title": "Cart",
+      "emptyTitle": "Cart is empty",
+      "emptyHint": "Pick your first service above",
+      "decrement": "Decrement",
+      "increment": "Increment",
+      "remove": "Remove",
+      "pickEmployee": "Assign staff",
+      "addEmployee": "Add staff (max 2)"
+    },
+    "employee": {
+      "title": "Pick serving staff",
+      "description": "Up to 2 · two staff auto-split commission 50 / 50",
+      "searchPlaceholder": "Search staff name",
+      "empty": "No staff match",
+      "pickedCount": "{count} selected",
+      "splitHint": "Commission split 50% / 50%",
+      "cancel": "Cancel",
+      "confirm": "Apply",
+      "role": {
+        "stylist": "Stylist",
+        "colourist": "Colourist",
+        "therapist": "Therapist",
+        "assistant": "Assistant",
+        "manager": "Manager"
+      }
+    },
+    "summary": {
+      "subtotal": "Subtotal",
+      "net": "Net",
+      "gst": "GST 9%",
+      "grandTotal": "Grand total"
+    },
+    "payment": {
+      "title": "Take payment",
+      "description": "Split tender is supported — add entries until ≥ grand total",
+      "total": "Total",
+      "paid": "Paid",
+      "remaining": "Due",
+      "amount": "Amount",
+      "addEntry": "Add entry",
+      "removeEntry": "Remove",
+      "confirm": "Confirm payment",
+      "cancel": "Cancel",
+      "cardBalanceNote": "Card balance {balance}",
+      "timesCardNote": "{n} uses available",
+      "method": {
+        "card_balance": "Card balance",
+        "cash": "Cash",
+        "paynow": "PayNow",
+        "visa": "Visa",
+        "times_card": "Times card",
+        "voucher": "Voucher"
+      }
+    },
+    "receipt": {
+      "title": "Receipt preview",
+      "description": "Confirm before printing · GST-inclusive",
+      "orderSn": "Order",
+      "customer": "Customer",
+      "net": "Net",
+      "gst": "GST 9%",
+      "grandTotal": "Total",
+      "thanks": "Thank you for visiting — see you again",
+      "gstNote": "Price includes 9% GST",
+      "print": "Print",
+      "close": "Close",
+      "method": {
+        "card_balance": "Card balance",
+        "cash": "Cash",
+        "paynow": "PayNow",
+        "visa": "Visa",
+        "times_card": "Times card",
+        "voucher": "Voucher"
+      }
+    },
+    "clockQr": {
+      "button": "Staff clock QR",
+      "title": "Staff clock-in",
+      "helper": "Staff opens Salon OS mobile app and scans this code",
+      "rotate": "Rotates every {seconds} s",
+      "qrAlt": "Staff clock-in QR",
+      "close": "Close"
+    },
+    "toast": {
+      "cartEmpty": "Cart is empty — add a service first",
+      "paid": "Paid · Order {sn}"
+    }
+  },
+  "schemes": {
+    "common": {
+      "filterPlaceholder": "Filter by name",
+      "count": "{n} total",
+      "new": "New",
+      "actions": "Actions",
+      "active": "Active",
+      "inactive": "Inactive",
+      "outOfStock": "Out of stock",
+      "empty": "No data",
+      "nameRequired": "Name is required",
+      "updated": "Updated",
+      "created": "Created",
+      "deleted": "Deleted",
+      "cancel": "Cancel",
+      "save": "Save",
+      "delete": {
+        "title": "Delete this record?",
+        "description": "\"{name}\" will be removed. In mock mode you can restore via localStorage reset.",
+        "cancel": "Cancel",
+        "confirm": "Delete"
+      }
+    },
+    "tabs": {
+      "card-type": "Card types",
+      "times-card": "Times cards",
+      "commission": "Commission",
+      "integral": "Points",
+      "coupon": "Coupons",
+      "gift": "Gifts"
+    },
+    "cardType": {
+      "title": "Member card types",
+      "subtitle": "Face value · gift ratio · validity",
+      "perpetual": "Perpetual",
+      "col": {
+        "name": "Name",
+        "faceValue": "Face value",
+        "giftRatio": "Gift ratio",
+        "validity": "Validity",
+        "status": "Status"
+      },
+      "dialog": {
+        "createTitle": "New card type",
+        "editTitle": "Edit card type",
+        "description": "Face value = customer pays · gift ratio stored as basis points"
+      },
+      "field": {
+        "name": "Card name",
+        "namePlaceholder": "e.g. Regular $500 card",
+        "faceValue": "Face value (SGD)",
+        "giftRatio": "Gift ratio (bps)",
+        "validity": "Validity (days · 0 = perpetual)"
+      }
+    },
+    "timesCard": {
+      "title": "Times cards",
+      "subtitle": "Pack N uses · bind services · set validity",
+      "col": {
+        "name": "Name",
+        "totalTimes": "Uses",
+        "price": "Price",
+        "services": "Services",
+        "validity": "Validity",
+        "status": "Status"
+      },
+      "dialog": {
+        "createTitle": "New times card",
+        "editTitle": "Edit times card",
+        "description": "Bind one or more services · unit price is recorded on redemption"
+      },
+      "field": {
+        "name": "Pack name",
+        "totalTimes": "Total uses",
+        "price": "Price (SGD)",
+        "services": "Applicable services",
+        "validity": "Validity (days)"
+      }
+    },
+    "commission": {
+      "title": "Commission schemes",
+      "subtitle": "Rate = role × order type",
+      "rateHint": "basis points · 600 = 6.00% (member default) · 1000 = 10.00% (walk-in default)",
+      "col": {
+        "name": "Scheme",
+        "role": "Role",
+        "orderType": "Order type",
+        "rate": "Rate",
+        "status": "Status"
+      },
+      "dialog": {
+        "createTitle": "New commission scheme",
+        "editTitle": "Edit commission scheme",
+        "description": "Rate stored as basis points · 600 = 6%"
+      },
+      "field": {
+        "name": "Scheme name",
+        "role": "Role",
+        "orderType": "Order type",
+        "rate": "Rate (bps)"
+      },
+      "role": {
+        "stylist": "Stylist",
+        "colourist": "Colourist",
+        "therapist": "Therapist",
+        "assistant": "Assistant",
+        "manager": "Manager"
+      },
+      "orderType": {
+        "consume_member": "Member consume",
+        "consume_walkin": "Walk-in consume",
+        "topup": "Member top-up",
+        "times_card_sale": "Times-card sale"
+      }
+    },
+    "integral": {
+      "title": "Points rules",
+      "subtitle": "Earn on spend · redeem at the till",
+      "earnRuleDesc": "Spend {spend} → earn {earn} pts",
+      "redeemDesc": "1 pt = {cents}¢",
+      "redeemHint": "Redemption rate is configured in cents (1 pt = 1¢ yields 1% rebate)",
+      "col": {
+        "name": "Rule",
+        "earnRule": "Earn rule",
+        "redeemRate": "Redeem rate",
+        "orderTypes": "Order types",
+        "status": "Status"
+      },
+      "dialog": {
+        "createTitle": "New points rule",
+        "editTitle": "Edit points rule",
+        "description": "Rule applies per order type · multiple types can be selected"
+      },
+      "field": {
+        "name": "Rule name",
+        "spend": "Spend (SGD)",
+        "earnPoints": "Earn points",
+        "redeemCents": "1 pt = ? cents",
+        "orderTypes": "Applies to order types"
+      }
+    },
+    "coupon": {
+      "title": "Coupons",
+      "subtitle": "Discount · voucher · project",
+      "projectQty": "× {n}",
+      "col": {
+        "name": "Coupon",
+        "kind": "Kind",
+        "value": "Value",
+        "threshold": "Threshold",
+        "validity": "Validity",
+        "status": "Status"
+      },
+      "dialog": {
+        "createTitle": "New coupon",
+        "editTitle": "Edit coupon",
+        "description": "Project coupons must bind services · discount is basis points (2000 = 20% off)"
+      },
+      "field": {
+        "name": "Name",
+        "kind": "Kind",
+        "value": "Value",
+        "threshold": "Threshold (SGD)",
+        "validity": "Validity (days)",
+        "services": "Applicable services"
+      },
+      "valueHint": {
+        "discount": "bps · 2000 = 20% off · 1000 = 10% off",
+        "voucher": "cents · 5000 = $50",
+        "project": "uses"
+      },
+      "kind": {
+        "discount": "Discount",
+        "voucher": "Voucher",
+        "project": "Project"
+      }
+    },
+    "gift": {
+      "title": "Gifts",
+      "subtitle": "Point-redeemable SKUs · stock counted",
+      "col": {
+        "name": "Gift",
+        "pointsCost": "Points cost",
+        "stock": "Stock",
+        "value": "Value",
+        "status": "Status"
+      },
+      "dialog": {
+        "createTitle": "New gift",
+        "editTitle": "Edit gift",
+        "description": "Stock decrements on redemption · gifts with zero stock hide from the member app"
+      },
+      "field": {
+        "name": "Gift name",
+        "pointsCost": "Points cost",
+        "stock": "Stock",
+        "value": "Value (SGD)"
+      }
+    }
   },
   "placeholder": {
     "comingSoon": "Coming soon",
