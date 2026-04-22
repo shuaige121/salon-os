@@ -1,0 +1,270 @@
+# Attendance Design · 打卡流程详细设计
+
+> 取代企业微信 / 茂日 `/storeApp/employeeFingerprint/*`。Soft enforcement：员工体验丝滑，真假由后台 confidence 打分 + 店长人审。
+
+## 1. 场景总览
+
+```
+┌──────────────────┐                        ┌──────────────────┐
+│  POS (cashier)   │  ①点"产生打卡 QR"       │  员工手机 (PWA)  │
+│  desktop browser │  每 10s rotate         │  /m/clock 页     │
+│  显示 QR 码       │  ─────扫──────────>    │  扫后 submit     │
+└────────┬─────────┘                        └─────────┬────────┘
+         │ ② report POS fingerprint                     │ ③ submit with
+         │    + public IP                               │    QR payload
+         │    每 10s                                    │    + device FP
+         │                                              │    + GPS
+         ▼                                              ▼
+                ┌────────────────────────────────┐
+                │  Worker /attendance/clock-in   │
+                │  ① 校验 QR 签名 + 未过期         │
+                │  ② POS 的公网 IP == 手机公网 IP │◀── 核心：同 NAT → 同 WiFi
+                │  ③ GPS 在店地址 100m 围栏       │
+                │  ④ device FP 已绑 / cookie 在   │
+                │  ⑤ 综合 confidence 0-100       │
+                │  ⑥ 永远返回 "打卡成功"(soft)    │
+                │  ⑦ 写 D1 attendance row        │
+                │  ⑧ set cookie if new device    │
+                └────────────────────────────────┘
+```
+
+## 2. QR payload 结构（cashier 产生）
+
+每 10 秒 rotate（防拍照传播 + 离线扫码）：
+
+```ts
+// 客户端（cashier）从 server 每 10s 取一次
+GET /attendance/qr-token?storeId=<>&posId=<>
+→ {
+  qr:  <string>,        // 内容给 QR lib 编码
+  exp: 1745308800,      // epoch s, TTL 10s + 5s tolerance = 15s
+}
+
+// qr 的实际 payload（server 签名后的 JWT, HS256）
+{
+  iss: "salon-os",
+  typ: "attendance-qr",
+  sid: "store_xxx",
+  pid: "pos_yyy",
+  iat: <unix>,
+  exp: <unix + 10>,
+  nonce: <8 字节 base64>,  // 防重放
+  pos_fp: <POS device hash>  // 绑定这个 POS，QR 换台设备就无效
+}
+```
+
+POS 页面每 10s 调 API 取新 QR → 刷显示。`exp` 过期那刻 QR 直接灰掉 / 换图。
+
+## 3. 同 WiFi 判断（核心信号）
+
+**浏览器限制**：
+- 浏览器 **读不到 WiFi SSID / BSSID**（隐私）
+- 浏览器 **读不到本地 IP**（除 WebRTC leak，已被大多数新版 Chrome/Safari 屏蔽）
+
+**可用信号**（按强度排序）：
+
+### 3.1 ⭐ 公网出口 IP 匹配（最强）
+
+- POS 浏览器访问 `/attendance/pos-heartbeat` → Worker 记录 `cf-connecting-ip`
+- 手机扫码提交时 `/attendance/clock-in` → Worker 读 `cf-connecting-ip`
+- **相同** → 极大概率同一路由器 NAT → 同一 WiFi
+- 小店、共享办公、shopping mall 的情况：
+  - 单店独占 WiFi → IP 一致 · OK
+  - 商场共享 WiFi → 多店共享 IP · 假阳性（员工 A 扫 B 店的 QR 可能过 IP 匹配）→ 需要 GPS 兜底
+
+### 3.2 WebRTC 本地 IP（部分浏览器可用）
+
+- `new RTCPeerConnection({iceServers:[]})` 在 Chrome 老版本能 leak local IP（192.168.x.y）
+- iOS Safari 全屏蔽；Chrome 新版屏蔽非 loopback 候选
+- **不依赖**，作辅助信号（有则加分，没有不减分）
+
+### 3.3 mDNS 本地发现（实验）
+
+- POS 在本 WiFi 广播 `pos-<id>.local`
+- 手机 PWA 尝试 `fetch https://pos-<id>.local:8443/ping`
+- Safari 不支持 `.local` resolve；Chrome 需要用户权限弹窗
+- **不做**（太麻烦、覆盖不全）
+
+### 3.4 BSSID (SSID 哈希) via Native bridge
+
+- 真要拿 BSSID：得做 Capacitor / Cordova plugin → 用户装 app
+- salon-os 是 PWA 路线，**不做 native**
+- 如果未来 native → 可实现
+
+**结论**：以公网 IP 匹配为主信号，GPS + device FP 兜底。
+
+## 4. Device Fingerprint
+
+```ts
+// web/src/lib/attendance/device-fp.ts
+async function fingerprint(): Promise<string> {
+  const fp = {
+    ua:       navigator.userAgent,
+    platform: navigator.platform,
+    lang:     navigator.language,
+    tz:       Intl.DateTimeFormat().resolvedOptions().timeZone,
+    screen:   `${screen.width}x${screen.height}@${devicePixelRatio}`,
+    colors:   screen.colorDepth,
+    cpus:     navigator.hardwareConcurrency,
+    memory:   (navigator as any).deviceMemory ?? 0,
+    webgl:    getWebGLRenderer(),  // "Apple GPU" / "Mali-G78" etc
+    audio:    getAudioContextFingerprint(),
+  };
+  const json = JSON.stringify(fp, Object.keys(fp).sort());
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(json));
+  return bufToHex(hash).slice(0, 32);
+}
+```
+
+- 首次打卡 → 员工 app 弹"此设备需要店长绑定"—— 店长扫员工手机上的绑定 QR 或输入店长密码
+- 后续扫码 → fingerprint 匹配 `attendance_device_binding` 表 → 自动通过
+- 换机 → 店长面板手动 revoke 旧 + 绑新（5 分钟冷却，防刷绑）
+
+## 5. GPS 围栏
+
+- 每个店在 `stores.latitude / longitude` 记录店址
+- 手机 PWA 调 `navigator.geolocation.getCurrentPosition({enableHighAccuracy:true, timeout:8000})`
+- 距离 < 100m → 通过
+- 100m 以上 → 不拒绝（可能员工在店门口停车场），但 confidence 扣分
+- GPS 失败（用户拒权限 / 室内 signal 差）→ confidence 扣分但不拒绝
+
+## 6. Confidence 打分（0-100）
+
+| 信号 | 权重 | 得分条件 |
+|---|---:|---|
+| QR 签名 + 未过期 | 必须 | 不通过直接 reject（fake QR / replay） |
+| IP 与 POS 匹配 | **+40** | same public IP as POS within 30s |
+| Device fingerprint 已绑 | +25 | match `attendance_device_binding` |
+| `attendance-bound` cookie 在 | +10 | HttpOnly cookie 未过期、签名合法 |
+| GPS 距店 < 100m | +15 | 带 accuracy metric |
+| GPS 距店 100-500m | +5 | 软扣 |
+| WebRTC 本地 IP 在 private 段 | +5 | bonus (若能读到) |
+| 时间在排班内 | +5 | 可选（有排班数据时） |
+
+**阈值**：
+- ≥ 75 → 绿色 · 通过，不打扰
+- 50-74 → 黄色 · 通过但 flagged，店长日志显示
+- < 50 → 仍返回 "打卡成功"，但 flagged + push 店长审核
+
+## 7. Cookie 策略
+
+- name: `att-bound`
+- 属性: `HttpOnly; Secure; SameSite=Strict; Path=/m; Max-Age=7776000` (90d)
+- 内容: `<employeeId>.<deviceFpShort>.<signedHash>` — 服务端 HS256 签名
+- 首次绑定后 set
+- 每次打卡 server 校验签名 + 对比 fingerprint → 匹配则免弹窗
+- 设备 fingerprint 变化（换 UA / 换屏） → cookie 失效，要求重新绑定
+- 90 天到期后 → 要求重新绑定（防止老 cookie 被导出盗用）
+
+## 8. D1 Schema（给 `salon` DB）
+
+补两张表（加到 `mrrj-migration/scraper/migrations/0002_attendance.sql`）：
+
+```sql
+CREATE TABLE IF NOT EXISTS attendance_device_binding (
+  id              INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id       TEXT NOT NULL DEFAULT 'default',
+  employee_id     TEXT NOT NULL,
+  device_fp       TEXT NOT NULL,       -- sha256 hex, 前 32 字符
+  device_info     TEXT NOT NULL,       -- JSON: ua / platform / screen / ...
+  bound_at        TEXT NOT NULL,
+  bound_by        TEXT NOT NULL,       -- 店长 employee_id
+  bound_at_store  TEXT NOT NULL,
+  revoked_at      TEXT,
+  revoked_by      TEXT,
+  last_seen_at    TEXT,
+  FOREIGN KEY (employee_id) REFERENCES employees(id)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_att_bind_active
+  ON attendance_device_binding(employee_id, device_fp)
+  WHERE revoked_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_att_bind_emp ON attendance_device_binding(employee_id);
+
+CREATE TABLE IF NOT EXISTS attendance_qr_session (
+  pos_id          TEXT PRIMARY KEY,
+  store_id        TEXT NOT NULL,
+  last_ip         TEXT,                -- POS 最近心跳的公网 IP
+  last_heartbeat  TEXT NOT NULL,       -- 每 10s 更新一次
+  pos_fp          TEXT,                -- POS device fingerprint
+  FOREIGN KEY (store_id) REFERENCES stores(id)
+);
+
+-- attendance 表在 0001_init.sql 里已有；这里补列：
+-- confidence / signals_json / device_fp / ip / gps_lat / gps_lng / gps_accuracy
+ALTER TABLE attendance ADD COLUMN confidence INTEGER;
+ALTER TABLE attendance ADD COLUMN signals_json TEXT;
+ALTER TABLE attendance ADD COLUMN device_fp TEXT;
+ALTER TABLE attendance ADD COLUMN ip TEXT;
+ALTER TABLE attendance ADD COLUMN gps_lat REAL;
+ALTER TABLE attendance ADD COLUMN gps_lng REAL;
+ALTER TABLE attendance ADD COLUMN gps_accuracy REAL;
+```
+
+## 9. API Endpoint（Hono Worker）
+
+```ts
+// POS (cashier) 端
+GET  /attendance/qr-token?storeId=&posId=   // 每 10s 取新 QR
+POST /attendance/pos-heartbeat              // 每 10s 上报 POS 心跳（记 IP）
+
+// 员工手机 (/m/clock)
+POST /attendance/clock-in                   // body: {qr, deviceFp, deviceInfo, gps, type:in|out}
+                                            // 返回 {ok:true, confidence, flagged}
+
+// 店长面板
+POST /attendance/device-binding             // 批准员工绑定新设备
+GET  /attendance/flagged                    // 看 confidence < 75 的打卡
+POST /attendance/revoke-binding             // 换机时撤销旧
+```
+
+## 10. UI 触点
+
+### 10.1 cashier 页（`(web)/cashier/page.tsx`）
+
+- 右上角放一个**按钮**：`📱 员工打卡 QR`（cinnamon · rounded-xl · hover subtle shadow）
+- 点击 → 打开 **Dialog**（shadcn · `rounded-xl`）
+- Dialog 内容：
+  - 店名 + 时钟（大号）
+  - **居中 QR 码**（300×300 · 每 10s 用 CSS transition 柔和切换）
+  - 下方文字 "打开 Salon OS 员工 App → 扫此码打卡"
+  - 底部 "关闭"
+- Dialog 展开时 **后台 interval 每 10s** 调 `/attendance/qr-token` 取新 payload + 调 `/attendance/pos-heartbeat` 保持 IP 记录
+
+### 10.2 员工手机 (`(mobile)/m/clock/page.tsx`)
+
+- 主按钮：**扫码打卡**（全屏 FAB · cinnamon · `rounded-full`）
+- 点击 → 调用 `BarcodeDetector` API (Chrome) 或 `@zxing/library` fallback
+- 扫到后自动 POST `/attendance/clock-in`
+- 成功 → 大绿色 ✓ + "已打卡 · 早上好, {name}"（Fraunces italic）
+- Flagged（confidence < 75）→ 仍绿色，但底部小字 "需要店长复核"（不让员工焦虑）
+
+### 10.3 店长 flagged 看板（`(web)/staff/attendance/page.tsx`）
+
+- 表格按日期倒序
+- 每行高亮 confidence < 75 的
+- 可以点进去看 signals_json（哪个信号扣了分）
+- "手动通过" / "驳回" / "要求重打卡" 按钮
+
+## 11. 边界 / TODO
+
+- **商场共享 WiFi**（员工从 A 店扫 B 店 QR）— IP 匹配会通过但 GPS 也通过（都在商场内），需要再加 **"QR 只能被绑定该 POS 所在 store 的员工扫"**（employee.home_store_id 匹配 QR.sid）。
+- **VPN 员工**：员工开 VPN → 公网 IP 变 → 失败。建议店内 WiFi 用非标网段 + 员工 app 提示"请关闭 VPN"。
+- **离线场景**：商场断网 5 分钟 → 完全不可能打卡。接受（正常打卡时长几秒）。
+- **时间攻击**：员工本地改时钟 → QR 过期依然显示 "未过期"。服务端用 `cf-ray` 或 `Date` header，不信任客户端时钟。
+- **指纹绕过**：换浏览器 → fingerprint 变 → 要求店长绑新。真想刷：员工买台新手机 + 店长被骗。代价 > 收益，可接受。
+
+---
+
+## 12. 合同归属
+
+| 做啥 | 归哪个合同 |
+|---|---|
+| cashier 右上角 QR 按钮 + Dialog + 每 10s 取 token | **C2 cashier (A2)** |
+| `/m/clock` 扫码 + device FP + GPS 采集 + submit | **C4 staff-clock (A4)** |
+| QR 签名 / heartbeat / clock-in API + confidence 打分 | **C-B1 backend (Phase 3)** · 目前 A2/A4 先 mock 后端 |
+| 店长 flagged 看板 | C4 extended |
+| D1 schema `0002_attendance.sql` | mrrj-migration 或 salon-os 任一（schema 复用同一 salon DB） |
+
+---
+
+*Last updated: 2026-04-22*
