@@ -1,10 +1,11 @@
 # Entities × Stores — Dan Hana Group
 
 > 10 个法人(9 Pte Ltd + 1 Business · Style Fashion Salon 不是 Pte Ltd)
-> 11 个物理营业点(1 个地址可能挂 2 个法人 · 如 Jurong 495 / Jurong 502)
+> 11 个物理营业点(10 活 + 1 关) · 同址可挂 2 个法人(Jurong 495 / 502)
 > 13+ 个 mrrj "store" 记录(部分是 hair/beauty 子档)
 >
 > Source: Joe confirm 2026-04-23 + mrrj orders 552k 扫描
+> 2026-04-23 更新:Hougang 106(Style Fashion Salon)已关店
 
 ## 营业点 → 法人 → 地址 清单
 
@@ -12,7 +13,7 @@
 |---|---|---|---|---|---|
 | 1 | Tampines | Blk 826 Tampines St 81 #01-82 S(520826) | **Callista Studio @ Spa Pte Ltd** (202019927G) | Hair & Beauty | 6788 7888 |
 | 2 | Potong Pasir | Blk 148 Potong Pasir Ave 1 #01-41 S(350148) | **Callista Studio Pte Ltd** (201909787D) | Hair | 6281 1588 |
-| 3 | Hougang | Blk 106 Hougang Ave 1 #01-1203 S(530106) | **Style Fashion Salon** (53200073X · Business 非 Pte Ltd) | Hair & Beauty | 6935 7988 |
+| 3 | Hougang | Blk 106 Hougang Ave 1 #01-1203 S(530106) | **Style Fashion Salon** (53200073X · Business 非 Pte Ltd) | Hair & Beauty | 6935 7988 | 🔴 **CLOSED** 2026(最后订单 2026-03-31) |
 | 4 | Yishun | Blk 101 Yishun Ave 5 #01-69 S(760101) | **New Gen @ 03 Pte Ltd** (201814809K) | Hair | 6484 2688 |
 | 5 | Khatib | Blk 848 Yishun St 81 #01-148 S(760848) | **New Gen Studio Pte Ltd** (201731118N) ⓐ | Hair | 6737 1148 |
 | 6 | Yishun | Blk 417 Yishun Ave 11 #01-335 S(760417) | **Dan Hana Pte Ltd** (202310025W) | Hair & Beauty | 6454 5688 |
