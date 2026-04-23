@@ -1,76 +1,108 @@
 'use client';
 
 import { useState } from 'react';
-import { Sparkles } from 'lucide-react';
+import { Sparkles, Lock, User2 } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useRouter } from '@/i18n/navigation';
-import { mockLogin } from '@/lib/auth/mock';
+import { apiLogin } from '@/lib/auth/api';
 import type { Locale } from '@salon-os/shared';
 
-/**
- * Login page. Design lifted almost verbatim from DESIGN-SYSTEM.md §5 —
- * centered card, Fraunces italic "早上好" display, cinnamon primary CTA.
- * Real auth arrives in C8 (backend). For now any credentials are accepted
- * and role is inferred from the mobile prefix (see mock.ts).
- */
 export default function LoginPage() {
   const t = useTranslations('login');
   const locale = useLocale() as Locale;
   const router = useRouter();
 
-  const [mobile, setMobile] = useState('');
+  const [loginName, setLoginName] = useState('');
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+  const onSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setSubmitting(true);
     try {
-      const session = mockLogin({ mobile, password, locale });
-      toast.success(`Welcome, ${session.role}`);
+      const result = await apiLogin({ login_name: loginName, password, locale });
+      if (!result.ok) {
+        toast.error(result.message);
+        return;
+      }
+      toast.success(`${t('welcome')}, ${result.name}`);
       const next = new URLSearchParams(window.location.search).get('next');
       router.replace(next && next.startsWith('/') ? next : '/dashboard');
+    } catch {
+      toast.error(t('networkError'));
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-background px-6 py-10">
-      <div className="w-full max-w-md space-y-8">
-        <header className="space-y-3 text-center">
-          <div className="mx-auto inline-flex size-10 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
-            <Sparkles className="size-5" aria-hidden />
+    <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#faf8f4] px-6 py-10">
+      {/* Soft multi-layer gradient backdrop — reads premium without being loud */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(circle_at_20%_20%,rgba(218,165,107,0.18),transparent_55%),radial-gradient(circle_at_80%_10%,rgba(196,143,107,0.14),transparent_50%),radial-gradient(circle_at_50%_95%,rgba(220,190,150,0.22),transparent_60%)]"
+      />
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0 -z-10 opacity-[0.035] [background-image:linear-gradient(to_right,#000_1px,transparent_1px),linear-gradient(to_bottom,#000_1px,transparent_1px)] [background-size:36px_36px]"
+      />
+
+      <div className="w-full max-w-md space-y-10">
+        <header className="space-y-4 text-center">
+          <div className="mx-auto inline-flex size-14 items-center justify-center rounded-2xl bg-gradient-to-br from-[#c48f6b] to-[#8a5a3b] text-white shadow-lg shadow-amber-900/20 ring-1 ring-black/5">
+            <Sparkles className="size-7" aria-hidden strokeWidth={1.5} />
           </div>
-          <h1 className="font-display text-5xl italic text-foreground leading-none">
-            {t('title')}
-          </h1>
-          <p className="text-foreground-soft">{t('subtitle')}</p>
+          <div className="space-y-2">
+            <p className="text-[11px] font-medium uppercase tracking-[0.28em] text-foreground-soft">
+              Salon OS · Group Console
+            </p>
+            <h1 className="font-display text-5xl italic leading-none text-foreground">
+              {t('title')}
+            </h1>
+            <p className="text-sm text-foreground-soft">{t('subtitle')}</p>
+          </div>
         </header>
 
-        <Card className="rounded-lg shadow-sm">
-          <CardContent className="p-8">
-            <form onSubmit={onSubmit} className="space-y-5" noValidate>
-              <div className="space-y-2">
-                <Label htmlFor="mobile">{t('mobile')}</Label>
+        <div className="rounded-2xl border border-black/[0.06] bg-white/70 p-8 shadow-[0_20px_60px_-20px_rgba(139,90,60,0.18)] backdrop-blur-xl">
+          <form onSubmit={onSubmit} className="space-y-5" noValidate>
+            <div className="space-y-2">
+              <Label htmlFor="loginName" className="text-foreground-soft">
+                {t('account')}
+              </Label>
+              <div className="relative">
+                <User2
+                  className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-foreground-soft/60"
+                  aria-hidden
+                  strokeWidth={1.75}
+                />
                 <Input
-                  id="mobile"
-                  name="mobile"
-                  type="tel"
-                  autoComplete="tel"
-                  placeholder={t('mobilePlaceholder')}
-                  value={mobile}
-                  onChange={(e) => setMobile(e.target.value)}
+                  id="loginName"
+                  name="loginName"
+                  type="text"
+                  autoComplete="username"
+                  placeholder={t('accountPlaceholder')}
+                  value={loginName}
+                  onChange={(e) => setLoginName(e.target.value)}
+                  className="pl-9"
                   required
+                  autoFocus
                 />
               </div>
-              <div className="space-y-2">
-                <Label htmlFor="password">{t('password')}</Label>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="password" className="text-foreground-soft">
+                {t('password')}
+              </Label>
+              <div className="relative">
+                <Lock
+                  className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-foreground-soft/60"
+                  aria-hidden
+                  strokeWidth={1.75}
+                />
                 <Input
                   id="password"
                   name="password"
@@ -78,23 +110,28 @@ export default function LoginPage() {
                   autoComplete="current-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
+                  className="pl-9"
                   required
                 />
               </div>
-              <Button
-                type="submit"
-                size="lg"
-                className="w-full"
-                disabled={submitting || !mobile || !password}
-              >
-                {t('submit')}
-              </Button>
-              <p className="pt-2 text-center text-xs text-muted-foreground">
-                {t('hint')}
-              </p>
-            </form>
-          </CardContent>
-        </Card>
+            </div>
+            <Button
+              type="submit"
+              size="lg"
+              className="mt-2 w-full bg-gradient-to-r from-[#a36a48] to-[#824f32] text-white shadow-md shadow-amber-900/20 transition-all hover:from-[#8d5a3c] hover:to-[#6d4126] hover:shadow-lg"
+              disabled={submitting || !loginName || !password}
+            >
+              {submitting ? t('submitting') : t('submit')}
+            </Button>
+            <p className="pt-2 text-center text-xs text-foreground-soft">
+              {t('hint')}
+            </p>
+          </form>
+        </div>
+
+        <p className="text-center text-[11px] text-foreground-soft/70">
+          © {new Date().getFullYear()} Salon OS · Secured by Cloudflare
+        </p>
       </div>
     </main>
   );

@@ -22,13 +22,16 @@
     "settings": "Settings"
   },
   "login": {
-    "title": "Good morning",
-    "subtitle": "Sign in to manage your salon",
-    "mobile": "Mobile",
-    "mobilePlaceholder": "+65 9xxx xxxx",
+    "title": "Welcome back",
+    "subtitle": "Group operations console",
+    "account": "Account",
+    "accountPlaceholder": "Staff ID · mobile · email",
     "password": "Password",
-    "submit": "Log in",
-    "hint": "Demo mode — any password works. Mobile prefix picks the role."
+    "submit": "Sign in",
+    "submitting": "Signing in…",
+    "welcome": "Welcome",
+    "networkError": "Network error — check your connection and retry",
+    "hint": "Use the account issued by your administrator · contact the boss for password resets"
   },
   "dashboard": {
     "greeting": "Good morning",
@@ -811,12 +814,38 @@
   },
   "reports": {
     "title": "Reports",
-    "subtitle": "Employee P&L · RFM · Store P&L · Audit findings",
+    "subtitle": "Revenue · P&L · Customers · Staff · GST Compliance",
     "menu": {
+      "group_revenue": "Revenue",
+      "group_pnl": "P&L",
+      "group_customers": "Customers",
+      "group_staff": "Staff",
+      "group_compliance": "Compliance",
       "pnl": "Employee P&L",
-      "rfm": "RFM segments",
+      "rfm": "RFM Segments",
       "storePnl": "Store P&L",
-      "audit": "Audit findings"
+      "audit": "Audit Findings",
+      "revenueOverview": "Revenue Overview",
+      "revenueDaily": "Daily Revenue",
+      "revenueMonthly": "Monthly Revenue",
+      "revenueByStore": "By Store",
+      "revenueByService": "By Service",
+      "revenueByStaff": "By Staff",
+      "paymentMethods": "Payment Methods",
+      "topup": "Top-up & Deferred",
+      "entityPnl": "Entity P&L",
+      "monthlyPnl": "Monthly P&L",
+      "customerOverview": "Customer Overview",
+      "retention": "Retention",
+      "memberBalance": "Member Balance",
+      "commission": "Commission",
+      "attendance": "Attendance",
+      "payroll": "Payroll",
+      "performance": "KPI Leaderboard",
+      "gst": "GST Output",
+      "gstF5": "GST F5 Draft",
+      "cpf": "CPF Submissions",
+      "ir8a": "IR8A / AIS"
     },
     "pnl": {
       "title": "Employee P&L (3-year)",
@@ -853,7 +882,15 @@
       "status_active": "Active",
       "status_inactive": "Inactive?",
       "status_unknown": "No orders",
-      "summary": "{total} employees · profit {profit} · loss {loss}"
+      "summary": "{total} employees · profit {profit} · loss {loss}",
+      "entity": {
+        "title": "Entity P&L",
+        "subtitle": "10 Pte Ltd comparison"
+      },
+      "monthly": {
+        "title": "Monthly P&L",
+        "subtitle": "Revenue / cost / margin trend"
+      }
     },
     "rfm": {
       "title": "RFM member segments",
@@ -926,6 +963,90 @@
         "total": "Total amount"
       },
       "showing": "Showing first {shown} of {total}"
+    },
+    "revenue": {
+      "overview": {
+        "title": "Revenue Overview",
+        "subtitle": "Past 90 days · Breakdown + MoM"
+      },
+      "daily": {
+        "title": "Daily Revenue",
+        "subtitle": "90-day daily trend"
+      },
+      "monthly": {
+        "title": "Monthly Revenue",
+        "subtitle": "Recent months · MoM change"
+      },
+      "byStore": {
+        "title": "Revenue by Store",
+        "subtitle": "11 stores ranked"
+      },
+      "byService": {
+        "title": "Revenue by Service",
+        "subtitle": "Service type breakdown"
+      },
+      "byStaff": {
+        "title": "Revenue by Staff",
+        "subtitle": "Ranked by service revenue"
+      },
+      "paymentMethods": {
+        "title": "Payment Methods",
+        "subtitle": "10 payment types split"
+      },
+      "topup": {
+        "title": "Top-up & Deferred Revenue",
+        "subtitle": "New top-up / redemption / expired / balance trend"
+      }
+    },
+    "customers": {
+      "overview": {
+        "title": "Customer Overview",
+        "subtitle": "Total / active / new / contract liability"
+      },
+      "retention": {
+        "title": "Retention Cohort",
+        "subtitle": "Monthly cohort 6-month heatmap"
+      },
+      "balance": {
+        "title": "Member Balance Distribution",
+        "subtitle": "Balance bands · contract liability structure"
+      }
+    },
+    "staff": {
+      "commission": {
+        "title": "Commission Report",
+        "subtitle": "Current month commission + VIP bonus"
+      },
+      "attendance": {
+        "title": "Attendance Report",
+        "subtitle": "Present / late / deductions"
+      },
+      "payroll": {
+        "title": "Payroll Report",
+        "subtitle": "Base + commission + CPF + FWL total cost"
+      },
+      "performance": {
+        "title": "KPI Leaderboard",
+        "subtitle": "Revenue / ticket / attendance composite"
+      }
+    },
+    "gst": {
+      "title": "GST Output Report",
+      "subtitle": "By quarter · By entity · Auto-matched historical rates",
+      "f5": {
+        "title": "GST F5 Draft",
+        "subtitle": "System summary for IRAS myTax Portal reference"
+      }
+    },
+    "compliance": {
+      "cpf": {
+        "title": "CPF Submissions",
+        "subtitle": "Past 6 months · Employee / employer / SDL / FWL"
+      },
+      "ir8a": {
+        "title": "IR8A / AIS Submissions",
+        "subtitle": "Annual employee income declaration · Due 1 Mar"
+      }
     }
   }
 }

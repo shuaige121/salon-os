@@ -22,13 +22,16 @@
     "settings": "设置"
   },
   "login": {
-    "title": "早上好",
-    "subtitle": "登录 Salon OS 管理你的店",
-    "mobile": "手机号",
-    "mobilePlaceholder": "+65 9xxx xxxx",
+    "title": "欢迎回来",
+    "subtitle": "集团管理控制台",
+    "account": "账号",
+    "accountPlaceholder": "员工编号 · 手机号 · 邮箱",
     "password": "密码",
-    "submit": "登录",
-    "hint": "Demo 模式：任意密码都可登录 · 手机号前缀决定角色"
+    "submit": "登 录",
+    "submitting": "登录中…",
+    "welcome": "欢迎",
+    "networkError": "网络错误 · 请检查连接后重试",
+    "hint": "使用管理员分配的账号登录 · 忘记密码请联系老板"
   },
   "dashboard": {
     "greeting": "早上好",
@@ -811,12 +814,38 @@
   },
   "reports": {
     "title": "报表",
-    "subtitle": "员工利润 · RFM · 店 P&L · 审计",
+    "subtitle": "收入 · P&L · 会员 · 员工 · GST 合规",
     "menu": {
+      "group_revenue": "收入",
+      "group_pnl": "P&L",
+      "group_customers": "客户",
+      "group_staff": "员工",
+      "group_compliance": "合规",
       "pnl": "员工 P&L",
       "rfm": "RFM 分群",
       "storePnl": "店 P&L",
-      "audit": "审计发现"
+      "audit": "审计发现",
+      "revenueOverview": "收入总览",
+      "revenueDaily": "日营收",
+      "revenueMonthly": "月营收",
+      "revenueByStore": "按门店",
+      "revenueByService": "按服务",
+      "revenueByStaff": "按员工",
+      "paymentMethods": "支付方式",
+      "topup": "充值 & 合同负债",
+      "entityPnl": "法人 P&L",
+      "monthlyPnl": "月度 P&L",
+      "customerOverview": "会员总览",
+      "retention": "留存分析",
+      "memberBalance": "卡余额",
+      "commission": "佣金报表",
+      "attendance": "考勤报表",
+      "payroll": "薪资报表",
+      "performance": "KPI 排行",
+      "gst": "GST 明细",
+      "gstF5": "GST F5 草稿",
+      "cpf": "CPF 提交",
+      "ir8a": "IR8A / AIS"
     },
     "pnl": {
       "title": "员工 P&L (3 年估算)",
@@ -853,7 +882,15 @@
       "status_active": "在职",
       "status_inactive": "已离职?",
       "status_unknown": "无制单",
-      "summary": "共 {total} 位员工 · 盈利 {profit}·亏损 {loss}"
+      "summary": "共 {total} 位员工 · 盈利 {profit}·亏损 {loss}",
+      "entity": {
+        "title": "法人 P&L",
+        "subtitle": "10 个 Pte Ltd 横向对比"
+      },
+      "monthly": {
+        "title": "月度 P&L",
+        "subtitle": "营收 / 成本 / 利润率趋势"
+      }
     },
     "rfm": {
       "title": "RFM 会员分群",
@@ -926,6 +963,90 @@
         "total": "总金额"
       },
       "showing": "显示前 {shown} 条 / 共 {total}"
+    },
+    "revenue": {
+      "overview": {
+        "title": "收入总览",
+        "subtitle": "过去 90 天 · 分类汇总 + 环比"
+      },
+      "daily": {
+        "title": "日营收明细",
+        "subtitle": "过去 90 天逐日走势"
+      },
+      "monthly": {
+        "title": "月营收趋势",
+        "subtitle": "近 3 个月 · 环比变化"
+      },
+      "byStore": {
+        "title": "门店营收排名",
+        "subtitle": "11 家门店对比"
+      },
+      "byService": {
+        "title": "服务项目营收",
+        "subtitle": "按服务类型拆分"
+      },
+      "byStaff": {
+        "title": "员工营收排名",
+        "subtitle": "按服务营收排序"
+      },
+      "paymentMethods": {
+        "title": "支付方式分布",
+        "subtitle": "10 种支付方式占比"
+      },
+      "topup": {
+        "title": "充值 & 合同负债",
+        "subtitle": "新充值 / 兑换 / 过期 / 余额趋势"
+      }
+    },
+    "customers": {
+      "overview": {
+        "title": "会员总览",
+        "subtitle": "总人数 / 活跃 / 新增 / 合同负债"
+      },
+      "retention": {
+        "title": "留存队列分析",
+        "subtitle": "按月入群 6 个月留存热图"
+      },
+      "balance": {
+        "title": "会员卡余额分布",
+        "subtitle": "余额区间 · 合同负债结构"
+      }
+    },
+    "staff": {
+      "commission": {
+        "title": "佣金报表",
+        "subtitle": "本月各员工佣金 / VIP 奖金"
+      },
+      "attendance": {
+        "title": "考勤报表",
+        "subtitle": "本月出勤 / 迟到 / 扣款"
+      },
+      "payroll": {
+        "title": "薪资报表",
+        "subtitle": "底薪 + 佣金 + CPF + FWL 全成本"
+      },
+      "performance": {
+        "title": "KPI 排行",
+        "subtitle": "营收 / 客单价 / 出勤率综合排名"
+      }
+    },
+    "gst": {
+      "title": "GST 销项明细",
+      "subtitle": "按季度 · 按法人 · 自动匹配历史税率",
+      "f5": {
+        "title": "GST F5 草稿",
+        "subtitle": "系统汇总 · 供 IRAS myTax Portal 参考"
+      }
+    },
+    "compliance": {
+      "cpf": {
+        "title": "CPF 提交记录",
+        "subtitle": "近 6 个月 · 员工 / 雇主 / SDL / FWL"
+      },
+      "ir8a": {
+        "title": "IR8A / AIS 提交",
+        "subtitle": "年度雇员薪酬申报 · 截止 3/1"
+      }
     }
   }
 }
