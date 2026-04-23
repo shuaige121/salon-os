@@ -14,7 +14,7 @@
 └──────────────────┬──────────────────────────────────┘
                    │
                    ↓
-         R2: salon-os-imports/raw/YYYY-MM-DD/
+         R2: salon-os-imports/raw/pending/<table>/<YYYY-MM-DD>_<chunk>.jsonl
                    │
                    ↓  (cron nightly 02:00 SGT)
                    │
@@ -55,8 +55,8 @@ CF_WORKER_TOKEN=... python3 verify.py     # 检查 row counts + FK integrity + �
 
 `api/src/cron.ts` 里跑 `scheduled` handler,每天 02:00 SGT:
 
-1. 调 migration/scraper Worker(爬 mrrj 当日数据 → R2 `raw/YYYY-MM-DD/<endpoint>.jsonl`)
-2. 调 transform Worker(读 R2 未处理文件 → upsert sg D1 + 写 transform_log)
+1. 调 migration/scraper Worker(爬 mrrj 当日数据 → R2 `raw/pending/<table>/<YYYY-MM-DD>_<chunk>.jsonl`)
+2. 调 transform Worker(读 `raw/pending/` 未处理文件 → upsert sg D1 + 写 `sys_transform_log`，成功后搬到 `raw/processed/`)
 3. 失败走 microsoftwebhook 通知 Joe
 
 > 注:10/12 mrrj endpoint 已挂(系统升级中 · 404)。UAT 期推 staff 双系统录单,scraper 仅对账兜底。
@@ -65,7 +65,7 @@ CF_WORKER_TOKEN=... python3 verify.py     # 检查 row counts + FK integrity + �
 
 任何时候从 mrrj UI 导出 Excel → 转 JSONL → 丢 R2:
 ```bash
-aws s3 cp manual-export.jsonl s3://salon-os-imports/raw/2026-05-01/consume.jsonl --endpoint=https://<account>.r2.cloudflarestorage.com
+aws s3 cp manual-export.jsonl s3://salon-os-imports/raw/pending/consume/2026-05-01_001.jsonl --endpoint=https://<account>.r2.cloudflarestorage.com
 ```
 cron 下次跑自动处理。
 
@@ -87,21 +87,21 @@ INSERT OR REPLACE 以 `id` 为主键去重,同一条数据跑 10 次结果一样
 3. **14,854 订单 skip**:storeId 在 mrrj 有记录但对应关店 entity 未知,暂不迁(`30_orders` skip 明细在 migration_report.md)
 4. **employees 名字→ID 模糊匹配**:placeholder `店长`(264k 单)= `legacy_operator_name` 保留,`operator_id=NULL`
 
-## transform_log 表(未来)
+## sys_transform_log 表(已启用)
 
 ```sql
 CREATE TABLE IF NOT EXISTS sys_transform_log (
   id              INTEGER PRIMARY KEY AUTOINCREMENT,
   run_id          TEXT NOT NULL,
-  source_path     TEXT NOT NULL,          -- R2 key or local path
+  source_key      TEXT NOT NULL,          -- R2 key
   endpoint        TEXT,
   records_in      INTEGER,
   records_written INTEGER,
   records_skipped INTEGER,
-  errors          TEXT,                   -- JSON array
+  errors_json     TEXT,                   -- JSON array
   started_at      TEXT NOT NULL,
   finished_at     TEXT,
   status          TEXT NOT NULL           -- running | ok | partial | failed
 );
 ```
-(Phase 3 建 · 现在用文件 `apply.log` 替代)
+已在 schema v1.1 中落表，供 ingest / transform run 直接写入。
