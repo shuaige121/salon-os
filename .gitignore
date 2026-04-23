@@ -13,3 +13,5 @@ dist
 # Migration · generated SQL seed (regenerate with migration/seed/build_seed.py)
 migration/seed/sql/
 migration/seed/__pycache__/
+migration/transform/out/
+migration/transform/__pycache__/
