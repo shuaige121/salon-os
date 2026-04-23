@@ -5,6 +5,8 @@ import {
   Bell,
   Boxes,
   Home,
+  MessageCircle,
+  MessageSquareWarning,
   Receipt,
   Settings,
   Share2,
@@ -38,6 +40,8 @@ export const NAV_ITEMS: NavItem[] = [
   { key: 'inventory', href: '/inventory', icon: Boxes },
   { key: 'bills', href: '/bills', icon: Receipt },
   { key: 'schemes', href: '/schemes', icon: BadgeDollarSign },
+  { key: 'wa', href: '/wa/history', icon: MessageCircle },
+  { key: 'complaints', href: '/complaints', icon: MessageSquareWarning },
   { key: 'notify', href: '/notify', icon: Bell },
   { key: 'share', href: '/share', icon: Share2 },
   { key: 'settings', href: '/settings', icon: Settings }
