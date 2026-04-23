@@ -5,12 +5,12 @@ compatibility_flags = ["nodejs_compat"]
 workers_dev = true
 
 routes = [
-  { pattern = "api.salon-os.leonardchow.work/*", zone_name = "leonardchow.work" }
+  { pattern = "api.salonosg.com", custom_domain = true }
 ]
 
 [vars]
 APP_ENV = "production"
-PUBLIC_BASE_URL = "https://salon-os.leonardchow.work"
+PUBLIC_BASE_URL = "https://salonosg.com"
 
 [[kv_namespaces]]
 binding = "TOKENS"
