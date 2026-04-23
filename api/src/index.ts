@@ -1,28 +1,32 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
+import type { Env } from "./types";
+import { handleLogin, handleMe, handleLogout } from "./auth/handlers";
 
-export interface Env {
-  APP_ENV: string;
-  PUBLIC_BASE_URL: string;
-  TOKENS: KVNamespace;
-  CACHE: KVNamespace;
-  IMPORTS: R2Bucket;
-  DOCS: R2Bucket;
-  RECEIPTS: R2Bucket;
-  DB: D1Database;
-}
+export type { Env };
 
 const app = new Hono<{ Bindings: Env }>();
+
+// Strict CORS allow-list · credentials only for trusted front-ends
+const ALLOWED_ORIGINS = new Set([
+  "https://salonosg.com",
+  "https://www.salonosg.com",
+  "https://salon-os-web.dinggege125.workers.dev"
+]);
 
 app.use(
   "*",
   cors({
-    origin: (o) => o,
+    origin: (o) => (o && ALLOWED_ORIGINS.has(o) ? o : ""),
     credentials: true,
     allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allowHeaders: ["Authorization", "Content-Type"]
+    allowHeaders: ["Authorization", "Content-Type", "x-ingest-token"]
   })
 );
+
+app.post("/auth/login", handleLogin);
+app.get("/auth/me", handleMe);
+app.post("/auth/logout", handleLogout);
 
 app.get("/", (c) =>
   c.json({
