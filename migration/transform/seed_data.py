@@ -2,9 +2,14 @@
 """Seed employees + customers + orders from mrrj dumps.
 
 Input:  /mnt/c/Users/LEONARD/Desktop/salon-system/03-data/
-Output: migration/transform/out/1X_*.sql  (chunked ≤ 40k statements/file for D1)
-Apply:  ../run.sh  (wrangler d1 execute sg --remote --file=... each)
+Output:
+  - sql   → migration/transform/out/1X_*.sql
+  - jsonl → migration/transform/out-jsonl/<table>/<NNN>.jsonl
+Apply:
+  - sql   → ../run.sh
+  - jsonl → upload_to_r2.sh
 """
+import argparse
 import json
 import re
 import hashlib
@@ -12,8 +17,20 @@ from pathlib import Path
 from mappings import STORES, sql_literal as lit
 
 DATA = Path("/mnt/c/Users/LEONARD/Desktop/salon-system/03-data")
-OUT = Path(__file__).parent / "out"
-OUT.mkdir(exist_ok=True)
+BASE_DIR = Path(__file__).parent
+OUT_SQL = BASE_DIR / "out"
+OUT_JSONL = BASE_DIR / "out-jsonl"
+JSONL_CHUNK_ROWS = 2000
+
+parser = argparse.ArgumentParser()
+parser.add_argument("--format", choices=("sql", "jsonl"), default="sql")
+args = parser.parse_args()
+OUTPUT_FORMAT = args.format
+
+if OUTPUT_FORMAT == "sql":
+    OUT_SQL.mkdir(exist_ok=True)
+else:
+    OUT_JSONL.mkdir(exist_ok=True)
 
 # mrrj storeId → org_stores.id (identity mapping, since we keep mrrj ids verbatim)
 VALID_STORE_IDS = {row[0] for row in STORES}
@@ -68,7 +85,7 @@ def chunked_writer(prefix, chunk_size=40000):
 
     def _open():
         state["idx"] += 1
-        path = OUT / f"{prefix}_{state['idx']:02d}.sql"
+        path = OUT_SQL / f"{prefix}_{state['idx']:02d}.sql"
         state["f"] = open(path, "w", encoding="utf-8")
         state["f"].write(f"-- {prefix} chunk {state['idx']}\n")
         state["count"] = 0
@@ -77,6 +94,35 @@ def chunked_writer(prefix, chunk_size=40000):
         if state["f"] is None:
             _open()
         state["f"].write(sql + "\n")
+        state["count"] += 1
+        if state["count"] >= chunk_size:
+            state["f"].close()
+            state["f"] = None
+
+    def close():
+        if state["f"] is not None:
+            state["f"].close()
+            state["f"] = None
+
+    return write, close
+
+
+def jsonl_chunked_writer(table_name, chunk_size=JSONL_CHUNK_ROWS):
+    """Write newline-delimited JSON rows to out-jsonl/<table>/<NNN>.jsonl."""
+    table_dir = OUT_JSONL / table_name
+    table_dir.mkdir(parents=True, exist_ok=True)
+    state = {"idx": 0, "count": 0, "f": None}
+
+    def _open():
+        state["idx"] += 1
+        path = table_dir / f"{state['idx']:03d}.jsonl"
+        state["f"] = open(path, "w", encoding="utf-8")
+        state["count"] = 0
+
+    def write(row):
+        if state["f"] is None:
+            _open()
+        state["f"].write(json.dumps(row, ensure_ascii=False) + "\n")
         state["count"] += 1
         if state["count"] >= chunk_size:
             state["f"].close()
@@ -183,11 +229,25 @@ for norm, info in ghost_names.items():
     }
     name_to_id[norm] = eid
 
-write_e, close_e = chunked_writer("10_employees")
+EMPLOYEE_KEYS = [
+    "id", "legacy_id", "legacy_name_raw", "display_name", "name_normalized",
+    "phone_e164", "post", "nationality", "home_store_id", "hire_date",
+    "status", "has_login", "needs_review",
+]
+
+write_e, close_e = (
+    chunked_writer("10_employees")
+    if OUTPUT_FORMAT == "sql"
+    else jsonl_chunked_writer("employees")
+)
 for e in emp_by_id.values():
-    cols = "id, legacy_id, legacy_name_raw, display_name, name_normalized, phone_e164, post, nationality, home_store_id, hire_date, status, has_login, needs_review"
-    vals = ", ".join(lit(e[k]) for k in ["id", "legacy_id", "legacy_name_raw", "display_name", "name_normalized", "phone_e164", "post", "nationality", "home_store_id", "hire_date", "status", "has_login", "needs_review"])
-    write_e(f"INSERT OR REPLACE INTO emp_employees ({cols}) VALUES ({vals});")
+    row = {key: e[key] for key in EMPLOYEE_KEYS}
+    if OUTPUT_FORMAT == "sql":
+        cols = ", ".join(EMPLOYEE_KEYS)
+        vals = ", ".join(lit(row[key]) for key in EMPLOYEE_KEYS)
+        write_e(f"INSERT OR REPLACE INTO emp_employees ({cols}) VALUES ({vals});")
+    else:
+        write_e(row)
 close_e()
 print(f"   wrote {len(emp_by_id)} employees ({len([x for x in emp_by_id.values() if x['status']=='archived'])} ghost/archived)")
 
@@ -196,7 +256,17 @@ print(f"   wrote {len(emp_by_id)} employees ({len([x for x in emp_by_id.values()
 #    Source: members_ALL_enterprise.jsonl (35,181 rows)
 # ════════════════════════════════════════════════════════════════════════
 print("== customers ==")
-write_c, close_c = chunked_writer("20_customers")
+CUSTOMER_KEYS = [
+    "id", "legacy_id", "full_name", "phone_e164", "phone_hash", "gender",
+    "birthday", "home_store_id", "last_visit_at", "consume_count", "status",
+    "needs_review",
+]
+
+write_c, close_c = (
+    chunked_writer("20_customers")
+    if OUTPUT_FORMAT == "sql"
+    else jsonl_chunked_writer("customers")
+)
 n_cust = 0
 for line in open(DATA / "members_ALL_enterprise.jsonl"):
     if not line.strip():
@@ -211,13 +281,26 @@ for line in open(DATA / "members_ALL_enterprise.jsonl"):
     if bday and "T" in str(bday):
         bday = str(bday).split("T")[0]
     last_visit = iso_utc_from_mrrj(d.get("lastConsumeTime"))
-    cols = "id, legacy_id, full_name, phone_e164, phone_hash, gender, birthday, home_store_id, last_visit_at, consume_count, status, needs_review"
-    vals = ", ".join([
-        lit(cid), lit(cid), lit(name), lit(phone), lit(sha256_hex(phone)),
-        lit(gender), lit(bday), lit(home), lit(last_visit),
-        lit(d.get("consumeCount", 0)), lit("active"), lit(0),
-    ])
-    write_c(f"INSERT OR REPLACE INTO cst_customers ({cols}) VALUES ({vals});")
+    row = {
+        "id": cid,
+        "legacy_id": cid,
+        "full_name": name,
+        "phone_e164": phone,
+        "phone_hash": sha256_hex(phone),
+        "gender": gender,
+        "birthday": bday,
+        "home_store_id": home,
+        "last_visit_at": last_visit,
+        "consume_count": d.get("consumeCount", 0),
+        "status": "active",
+        "needs_review": 0,
+    }
+    if OUTPUT_FORMAT == "sql":
+        cols = ", ".join(CUSTOMER_KEYS)
+        vals = ", ".join(lit(row[key]) for key in CUSTOMER_KEYS)
+        write_c(f"INSERT OR REPLACE INTO cst_customers ({cols}) VALUES ({vals});")
+    else:
+        write_c(row)
     n_cust += 1
 close_c()
 print(f"   wrote {n_cust} customers")
@@ -258,7 +341,13 @@ KIND_MAP = {"consume": "consume", "topup": "topup", "open_card": "open_card", "p
 # ─── multi-row INSERT VALUES · batched for fast D1 /query load ──────────
 ROWS_PER_STATEMENT = 80           # one INSERT statement groups this many rows (D1 caps statement size)
 FILES_ROWS = 1600                 # one file holds this many rows total (20 statements per file)
-ORDER_COLS = "id, legacy_id, order_sn, entity_id, store_id, customer_id, cashier_id, operator_id, legacy_operator_name, stylist_ids_json, kind, transaction_at, gross_cents, net_cents, is_refund, payment_method_id, source, remarks"
+ORDER_KEYS = [
+    "id", "legacy_id", "order_sn", "entity_id", "store_id", "customer_id",
+    "cashier_id", "operator_id", "legacy_operator_name", "stylist_ids_json",
+    "kind", "transaction_at", "gross_cents", "net_cents", "is_refund",
+    "payment_method_id", "source", "remarks",
+]
+ORDER_COLS = ", ".join(ORDER_KEYS)
 
 n_orders = 0
 n_refund = 0
@@ -269,27 +358,30 @@ cur_f = None
 rows_in_file = 0
 
 
-def flush_batch():
-    global cur_f, rows_in_file, file_idx
-    if not batch:
-        return
-    if cur_f is None:
-        file_idx += 1
-        cur_f = open(OUT / f"30_orders_{file_idx:03d}.sql", "w", encoding="utf-8")
-        rows_in_file = 0
-    cur_f.write(f"INSERT OR REPLACE INTO txn_orders ({ORDER_COLS}) VALUES\n")
-    cur_f.write(",\n".join(batch))
-    cur_f.write(";\n")
-    rows_in_file += len(batch)
-    batch.clear()
+if OUTPUT_FORMAT == "sql":
+    def flush_batch():
+        global cur_f, rows_in_file, file_idx
+        if not batch:
+            return
+        if cur_f is None:
+            file_idx += 1
+            cur_f = open(OUT_SQL / f"30_orders_{file_idx:03d}.sql", "w", encoding="utf-8")
+            rows_in_file = 0
+        cur_f.write(f"INSERT OR REPLACE INTO txn_orders ({ORDER_COLS}) VALUES\n")
+        cur_f.write(",\n".join(batch))
+        cur_f.write(";\n")
+        rows_in_file += len(batch)
+        batch.clear()
 
 
-def maybe_rotate_file():
-    global cur_f, rows_in_file
-    if cur_f is not None and rows_in_file >= FILES_ROWS:
-        cur_f.close()
-        cur_f = None
-        rows_in_file = 0
+    def maybe_rotate_file():
+        global cur_f, rows_in_file
+        if cur_f is not None and rows_in_file >= FILES_ROWS:
+            cur_f.close()
+            cur_f = None
+            rows_in_file = 0
+else:
+    write_o, close_o = jsonl_chunked_writer("orders")
 
 
 for endpoint in order_files:
@@ -344,26 +436,45 @@ for endpoint in order_files:
         txn_at = iso_utc_from_mrrj(d.get("createTime") or d.get("orderDate"))
         legacy_op_name = d.get("operationEmployeeName") or d.get("createByEmployeeName") or None
 
-        vals = ", ".join([
-            lit(oid), lit(oid), lit(order_sn), lit(entity_id), lit(sid), lit(cust),
-            lit(cashier_id), lit(op_id), lit(legacy_op_name), lit(stylist_json),
-            lit(KIND_MAP.get(endpoint, endpoint)),
-            lit(txn_at), lit(gross_cents), lit(gross_cents),
-            lit(is_refund), lit(pm_id), lit("mrrj"),
-            lit((d.get("remark") or "")[:200] if d.get("remark") else None),
-        ])
-        batch.append(f"  ({vals})")
+        row = {
+            "id": oid,
+            "legacy_id": oid,
+            "order_sn": order_sn,
+            "entity_id": entity_id,
+            "store_id": sid,
+            "customer_id": cust,
+            "cashier_id": cashier_id,
+            "operator_id": op_id,
+            "legacy_operator_name": legacy_op_name,
+            "stylist_ids_json": stylist_json,
+            "kind": KIND_MAP.get(endpoint, endpoint),
+            "transaction_at": txn_at,
+            "gross_cents": gross_cents,
+            "net_cents": gross_cents,
+            "is_refund": is_refund,
+            "payment_method_id": pm_id,
+            "source": "mrrj",
+            "remarks": (d.get("remark") or "")[:200] if d.get("remark") else None,
+        }
+        if OUTPUT_FORMAT == "sql":
+            vals = ", ".join(lit(row[key]) for key in ORDER_KEYS)
+            batch.append(f"  ({vals})")
+        else:
+            write_o(row)
         n_orders += 1
 
-        if len(batch) >= ROWS_PER_STATEMENT:
+        if OUTPUT_FORMAT == "sql" and len(batch) >= ROWS_PER_STATEMENT:
             flush_batch()
             maybe_rotate_file()
         if n_orders % 50000 == 0:
             print(f"   ... {n_orders:,}")
 
-flush_batch()
-if cur_f is not None:
-    cur_f.close()
+if OUTPUT_FORMAT == "sql":
+    flush_batch()
+    if cur_f is not None:
+        cur_f.close()
+else:
+    close_o()
 
 print(f"   wrote {n_orders:,} orders · {n_refund:,} refunds · skipped {n_skipped_no_store:,} (store not in map)")
 
@@ -372,8 +483,13 @@ print(f"   wrote {n_orders:,} orders · {n_refund:,} refunds · skipped {n_skipp
 # ════════════════════════════════════════════════════════════════════════
 print()
 print("== summary ==")
-files = sorted(OUT.glob("*.sql"))
+files = (
+    sorted(OUT_SQL.glob("*.sql"))
+    if OUTPUT_FORMAT == "sql"
+    else sorted(OUT_JSONL.glob("*/*.jsonl"))
+)
 total_bytes = sum(f.stat().st_size for f in files)
-print(f"   {len(files)} SQL files · {total_bytes / 1024 / 1024:.1f} MB")
+label = "SQL files" if OUTPUT_FORMAT == "sql" else "JSONL files"
+print(f"   {len(files)} {label} · {total_bytes / 1024 / 1024:.1f} MB")
 for f in files:
     print(f"     {f.name}  {f.stat().st_size:>10,d} B")
