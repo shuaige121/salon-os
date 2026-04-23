@@ -10,8 +10,8 @@
 
 | 阶段 | 状态 | 进度 |
 |---|---|---|
-| **Phase 0 · 基建** | 🟡 进行中 | 70% (D1 卡在 Joe) |
-| **Phase 1 · Foundation** | ✅ 完成 | 100% (C1 by A1 · 2026-04-22) |
+| **Phase 0 · 基建** | 🟡 进行中 | 95%(schema 建好,D1 灌 25%,余 400k 订单待 overnight)|
+| **Phase 1 · Foundation** | ✅ 完成 | 100%(C1 by A1 · 2026-04-22)|
 | **Phase 2 · 设计师并行** | ⏸ 等 Phase 1 | 0% |
 | **Phase 3 · Backend 核心** | ⏸ 等 Phase 2 | 0% |
 | **Phase 4 · Integration** | ⏸ | 0% |
@@ -37,6 +37,11 @@
 - [x] Verify `https://salon-os-api.dinggege125.workers.dev/health` 返回 200 · DB probe true
 - [x] 买域名 `salonosg.com` (CF Registrar) · 2026-04-23
 - [x] 自定义域名 `api.salonosg.com` 上线 · 2026-04-23 · cert ~2min 签发
+- [x] Schema v1 20 张表 apply 到 sg D1 · `api/db/schema.sql` · 2026-04-23
+- [x] 归一 mrrj-migration 资产到 `migration/` + 吸收 `BUSINESS-RULES.md` · 2026-04-23
+- [x] Seed 核心表:10 entities + 9 addresses + 16 stores + 29 payment_methods · 2026-04-23
+- [x] Seed 员工 317 + 客户 35,172 · FK 0 violation · 2026-04-23
+- [ ] txn_orders bulk load · 137,132 / 537,132(25%)· 余 400k overnight 补齐 · apply_orders.sh 幂等
 
 ---
 

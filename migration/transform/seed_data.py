@@ -255,10 +255,42 @@ store_to_entity = {row[0]: row[1] for row in STORES}
 
 KIND_MAP = {"consume": "consume", "topup": "topup", "open_card": "open_card", "package_sale": "package_sale"}
 
-write_o, close_o = chunked_writer("30_orders", chunk_size=5000)  # smaller chunks for bigger rows
+# ─── multi-row INSERT VALUES · batched for fast D1 /query load ──────────
+ROWS_PER_STATEMENT = 80           # one INSERT statement groups this many rows (D1 caps statement size)
+FILES_ROWS = 1600                 # one file holds this many rows total (20 statements per file)
+ORDER_COLS = "id, legacy_id, order_sn, entity_id, store_id, customer_id, cashier_id, operator_id, legacy_operator_name, stylist_ids_json, kind, transaction_at, gross_cents, net_cents, is_refund, payment_method_id, source, remarks"
+
 n_orders = 0
-n_skipped_no_store = 0
 n_refund = 0
+n_skipped_no_store = 0
+batch = []            # list of tuple-strings to flush
+file_idx = 0
+cur_f = None
+rows_in_file = 0
+
+
+def flush_batch():
+    global cur_f, rows_in_file, file_idx
+    if not batch:
+        return
+    if cur_f is None:
+        file_idx += 1
+        cur_f = open(OUT / f"30_orders_{file_idx:03d}.sql", "w", encoding="utf-8")
+        rows_in_file = 0
+    cur_f.write(f"INSERT OR REPLACE INTO txn_orders ({ORDER_COLS}) VALUES\n")
+    cur_f.write(",\n".join(batch))
+    cur_f.write(";\n")
+    rows_in_file += len(batch)
+    batch.clear()
+
+
+def maybe_rotate_file():
+    global cur_f, rows_in_file
+    if cur_f is not None and rows_in_file >= FILES_ROWS:
+        cur_f.close()
+        cur_f = None
+        rows_in_file = 0
+
 
 for endpoint in order_files:
     p = DATA / "orders" / f"{endpoint}.jsonl"
@@ -277,7 +309,6 @@ for endpoint in order_files:
             continue
         entity_id = store_to_entity.get(sid)
         if entity_id is None:
-            # Historical closed stores w/ null entity — use placeholder so report by entity can filter it out
             continue
         oid = str(d.get("id"))
         order_sn = d.get("orderSn")
@@ -288,23 +319,20 @@ for endpoint in order_files:
         if is_refund:
             n_refund += 1
 
-        # operator by name → lookup ghost/master employee
         op_norm = normalize_name(d.get("operationEmployeeName") or "").lower()
-        op_id = name_to_id.get(op_norm) if op_norm and op_norm not in {"店长","1","0"} else None
+        op_id = name_to_id.get(op_norm) if op_norm and op_norm not in {"店长", "1", "0"} else None
         cashier_norm = normalize_name(d.get("createByEmployeeName") or "").lower()
-        cashier_id = name_to_id.get(cashier_norm) if cashier_norm and cashier_norm not in {"店长","1","0"} else None
+        cashier_id = name_to_id.get(cashier_norm) if cashier_norm and cashier_norm not in {"店长", "1", "0"} else None
 
-        # stylists (serviceEmployeeName list)
         stylists = []
         sv = d.get("serviceEmployeeName")
         if sv:
             for nm in (sv if isinstance(sv, list) else [sv]):
                 n = normalize_name(nm).lower()
-                if n and n not in {"店长","1","0"} and n in name_to_id:
+                if n and n not in {"店长", "1", "0"} and n in name_to_id:
                     stylists.append(name_to_id[n])
         stylist_json = json.dumps(stylists, ensure_ascii=False) if stylists else None
 
-        # payment method
         pm_raw = d.get("paymentMethodDesc")
         pm_first = None
         if isinstance(pm_raw, list) and pm_raw:
@@ -316,20 +344,26 @@ for endpoint in order_files:
         txn_at = iso_utc_from_mrrj(d.get("createTime") or d.get("orderDate"))
         legacy_op_name = d.get("operationEmployeeName") or d.get("createByEmployeeName") or None
 
-        cols = "id, legacy_id, order_sn, entity_id, store_id, customer_id, cashier_id, operator_id, legacy_operator_name, stylist_ids_json, kind, transaction_at, gross_cents, net_cents, is_refund, payment_method_id, source, remarks"
         vals = ", ".join([
             lit(oid), lit(oid), lit(order_sn), lit(entity_id), lit(sid), lit(cust),
             lit(cashier_id), lit(op_id), lit(legacy_op_name), lit(stylist_json),
             lit(KIND_MAP.get(endpoint, endpoint)),
-            lit(txn_at), lit(gross_cents), lit(gross_cents),  # net = gross (no discount info in dump)
+            lit(txn_at), lit(gross_cents), lit(gross_cents),
             lit(is_refund), lit(pm_id), lit("mrrj"),
             lit((d.get("remark") or "")[:200] if d.get("remark") else None),
         ])
-        write_o(f"INSERT OR REPLACE INTO txn_orders ({cols}) VALUES ({vals});")
+        batch.append(f"  ({vals})")
         n_orders += 1
+
+        if len(batch) >= ROWS_PER_STATEMENT:
+            flush_batch()
+            maybe_rotate_file()
         if n_orders % 50000 == 0:
             print(f"   ... {n_orders:,}")
-close_o()
+
+flush_batch()
+if cur_f is not None:
+    cur_f.close()
 
 print(f"   wrote {n_orders:,} orders · {n_refund:,} refunds · skipped {n_skipped_no_store:,} (store not in map)")
 
