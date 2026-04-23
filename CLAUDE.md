@@ -57,6 +57,44 @@ Joe Chow 的 SG 美业连锁 **自建 SaaS** · 替代中国茂日软件 Pro。
 - 前端 C2-C6 的 5 个设计合同 → **是**,每合同 1 个 Sonnet agent 并行
 - C8 登录(WebAuthn + JWT + Argon2id)→ **可以**,建议给 Codex,约 3-4h
 
+## Agent 分工(铁律 · 2026-04-24)
+
+不同 agent 能做的事严格划分,防止越界误操作:
+
+### Codex / Sonnet subagent / 任何"代码级"agent
+**可以**:
+- 读文件 / 写文件 / 改文件(`Read` / `Write` / `Edit`)
+- 跑 `tsc --noEmit` / `pnpm typecheck`(检查类型不装依赖)
+- 跑 `pnpm test` / 单元测试(如果已有 deps)
+- 写 SQL migration 文件(但不 apply)
+
+**不可以**:
+- ❌ `pnpm install` / `pnpm add` / `npm i`(装/改依赖)
+- ❌ `wrangler deploy` / `wrangler secret put`(部署 · 改生产)
+- ❌ `wrangler d1 execute --remote`(改生产数据)
+- ❌ 任何打 CF API 的 curl
+- ❌ `git push` / `gh pr create`(改远端)
+- ❌ 任何真实 network 调用到外部服务(Meta / WhatsApp / Stripe 等)
+
+### Claude 主 session(本人)
+**负责运维/部署/外部 I/O**:
+- `pnpm install` / `pnpm add`(装 / 升级依赖)
+- `wrangler deploy`(部署 Worker / Pages)
+- `wrangler secret put`(配生产 secret)
+- `wrangler d1 execute --remote`(写生产 D1)
+- `gh` 操作(创 PR / issue / review)
+- `git push origin`(推 GitHub)
+- 真实 HTTP 调用(`curl https://...`)
+
+**派 Codex / Sonnet 前**:
+- 在 prompt 里明确说"不要 `pnpm install` / 不要 deploy / 不要 apply remote"
+- 任务结束后由主 session 统一做部署 / seed / push 三件事
+
+**为什么这么分**:
+- 部署 / 写生产 / 远端网络 都有副作用 · 需要一个收口
+- subagent 并行可能撞 `wrangler.toml` / `pnpm-lock.yaml` / rate limit
+- 代价差异:改文件随便再写 · 误 deploy / 误写 D1 难回滚
+
 ## Joe 这个人 · 你要记住的
 
 - 直接、不绕,说"ok" 就是 go
