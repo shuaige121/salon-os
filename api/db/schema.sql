@@ -1,4 +1,4 @@
--- Salon OS · D1 Schema v1 · 2026-04-23
+-- Salon OS · D1 Schema v1.2 · 2026-04-24
 --
 -- Conventions:
 --   - Money:    BIGINT cents (SGD × 100).
@@ -99,6 +99,18 @@ CREATE INDEX IF NOT EXISTS idx_transform_run    ON sys_transform_log(run_id);
 CREATE INDEX IF NOT EXISTS idx_transform_source ON sys_transform_log(source_key);
 CREATE INDEX IF NOT EXISTS idx_transform_status ON sys_transform_log(status, started_at);
 
+CREATE TABLE IF NOT EXISTS sys_settings (
+  key               TEXT PRIMARY KEY,
+  tenant_id         TEXT NOT NULL DEFAULT 'dan_hana_group',
+  category          TEXT NOT NULL,
+  value             TEXT NOT NULL,
+  value_type        TEXT NOT NULL DEFAULT 'text',
+  description       TEXT,
+  created_at        TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  updated_at        TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS idx_sys_settings_tenant_category ON sys_settings(tenant_id, category);
+
 -- ════════════════════════════════════════════════════════════════════════
 -- org_*  Legal entities, addresses, stores
 -- ════════════════════════════════════════════════════════════════════════
@@ -109,15 +121,34 @@ CREATE TABLE IF NOT EXISTS org_entities (
   tenant_id         TEXT NOT NULL DEFAULT 'dan_hana_group',
   uen               TEXT NOT NULL UNIQUE,                  -- ACRA UEN
   legal_name        TEXT NOT NULL,
+  brand_name        TEXT,                                  -- marketing / operator-facing name
   entity_type       TEXT NOT NULL,                         -- 'pte_ltd' | 'business' | 'sole_prop'
   gst_registered    INTEGER NOT NULL DEFAULT 0,            -- 0|1; Joe fills later
   gst_number        TEXT,                                  -- M90xxxxxxxN
   incorporated_at   TEXT,                                  -- YYYY-MM-DD
+  fb_page_id        TEXT,
+  fb_page_name      TEXT,
+  wa_business_account_id TEXT,
+  wa_phone_number_id TEXT,
   status            TEXT NOT NULL DEFAULT 'active',        -- active|dormant|struck_off
   created_at        TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   updated_at        TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
 CREATE INDEX IF NOT EXISTS idx_org_entities_tenant ON org_entities(tenant_id);
+
+CREATE TABLE IF NOT EXISTS org_entity_gst_history (
+  id                INTEGER PRIMARY KEY AUTOINCREMENT,
+  entity_id         TEXT NOT NULL,
+  is_registered     INTEGER NOT NULL DEFAULT 0,
+  gst_number        TEXT,
+  effective_from    TEXT NOT NULL,
+  effective_to      TEXT,
+  note              TEXT,
+  created_at        TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  FOREIGN KEY (entity_id) REFERENCES org_entities(id),
+  UNIQUE (entity_id, effective_from)
+);
+CREATE INDEX IF NOT EXISTS idx_org_entity_gst_history_entity_from ON org_entity_gst_history(entity_id, effective_from DESC);
 
 CREATE TABLE IF NOT EXISTS org_addresses (
   -- Shared physical location. Jurong 495 / 502 reused by 2 stores each.
@@ -380,6 +411,68 @@ CREATE INDEX IF NOT EXISTS idx_prd_store    ON prd_products(store_id);
 CREATE INDEX IF NOT EXISTS idx_prd_kind     ON prd_products(kind);
 CREATE INDEX IF NOT EXISTS idx_prd_category ON prd_products(category_id);
 
+CREATE TABLE IF NOT EXISTS prd_gifts (
+  id                TEXT PRIMARY KEY,
+  tenant_id         TEXT NOT NULL DEFAULT 'dan_hana_group',
+  legacy_id         TEXT,
+  entity_id         TEXT,
+  store_id          TEXT,
+  sku               TEXT,
+  name              TEXT NOT NULL,
+  points_cost       INTEGER NOT NULL DEFAULT 0,
+  stock_qty         INTEGER NOT NULL DEFAULT 0,
+  value_cents       INTEGER NOT NULL DEFAULT 0,
+  status            TEXT NOT NULL DEFAULT 'active',
+  created_at        TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  updated_at        TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  FOREIGN KEY (entity_id) REFERENCES org_entities(id),
+  FOREIGN KEY (store_id)  REFERENCES org_stores(id)
+);
+CREATE INDEX IF NOT EXISTS idx_prd_gifts_store_status ON prd_gifts(store_id, status);
+
+CREATE TABLE IF NOT EXISTS prd_coupon_templates (
+  id                TEXT PRIMARY KEY,
+  tenant_id         TEXT NOT NULL DEFAULT 'dan_hana_group',
+  legacy_id         TEXT,
+  entity_id         TEXT,
+  store_id          TEXT,
+  name              TEXT NOT NULL,
+  kind              TEXT NOT NULL,                         -- 'discount' | 'voucher' | 'project'
+  value             INTEGER NOT NULL DEFAULT 0,           -- bps for discount, cents for voucher, count for project
+  threshold_cents   INTEGER NOT NULL DEFAULT 0,
+  service_ids_json  TEXT,
+  validity_days     INTEGER NOT NULL DEFAULT 0,
+  status            TEXT NOT NULL DEFAULT 'active',
+  created_at        TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  updated_at        TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  FOREIGN KEY (entity_id) REFERENCES org_entities(id),
+  FOREIGN KEY (store_id)  REFERENCES org_stores(id)
+);
+
+CREATE TABLE IF NOT EXISTS prd_coupon_instances (
+  id                TEXT PRIMARY KEY,
+  tenant_id         TEXT NOT NULL DEFAULT 'dan_hana_group',
+  template_id       TEXT NOT NULL,
+  customer_id       TEXT,
+  issued_store_id   TEXT,
+  issued_by         TEXT,
+  code              TEXT UNIQUE,
+  status            TEXT NOT NULL DEFAULT 'issued',       -- issued | redeemed | expired | void
+  issued_at         TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  expires_at        TEXT,
+  redeemed_at       TEXT,
+  redeemed_order_id TEXT,
+  note              TEXT,
+  created_at        TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  updated_at        TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  FOREIGN KEY (template_id)       REFERENCES prd_coupon_templates(id),
+  FOREIGN KEY (customer_id)       REFERENCES cst_customers(id),
+  FOREIGN KEY (issued_store_id)   REFERENCES org_stores(id),
+  FOREIGN KEY (issued_by)         REFERENCES emp_employees(id),
+  FOREIGN KEY (redeemed_order_id) REFERENCES txn_orders(id)
+);
+CREATE INDEX IF NOT EXISTS idx_prd_coupon_instances_customer_status ON prd_coupon_instances(customer_id, status, expires_at);
+
 -- ════════════════════════════════════════════════════════════════════════
 -- txn_*  Transactions (POS)
 -- ════════════════════════════════════════════════════════════════════════
@@ -409,6 +502,7 @@ CREATE TABLE IF NOT EXISTS txn_orders (
   gift_balance_used_cents INTEGER NOT NULL DEFAULT 0,
   points_delta      INTEGER NOT NULL DEFAULT 0,
   payment_method_id TEXT,
+  discount_approval_id TEXT,                              -- nullable unless manager approval required
   is_refund         INTEGER NOT NULL DEFAULT 0,
   refund_of_order_id TEXT,                                 -- original order if this is a refund
   -- double-signature fields (Phase 3 activates them)
@@ -429,6 +523,7 @@ CREATE TABLE IF NOT EXISTS txn_orders (
   FOREIGN KEY (customer_id)        REFERENCES cst_customers(id),
   FOREIGN KEY (cashier_id)         REFERENCES emp_employees(id),
   FOREIGN KEY (operator_id)        REFERENCES emp_employees(id),
+  FOREIGN KEY (discount_approval_id) REFERENCES txn_discount_approvals(id),
   FOREIGN KEY (refund_of_order_id) REFERENCES txn_orders(id)
 );
 CREATE INDEX IF NOT EXISTS idx_txn_tenant          ON txn_orders(tenant_id);
@@ -440,6 +535,30 @@ CREATE INDEX IF NOT EXISTS idx_txn_operator        ON txn_orders(operator_id, tr
 CREATE INDEX IF NOT EXISTS idx_txn_kind_time       ON txn_orders(kind, transaction_at);
 CREATE INDEX IF NOT EXISTS idx_txn_date            ON txn_orders(substr(transaction_at, 1, 10));
 CREATE INDEX IF NOT EXISTS idx_txn_is_refund       ON txn_orders(is_refund);
+
+CREATE TABLE IF NOT EXISTS txn_discount_approvals (
+  id                TEXT PRIMARY KEY,
+  tenant_id         TEXT NOT NULL DEFAULT 'dan_hana_group',
+  entity_id         TEXT,
+  store_id          TEXT,
+  requested_by      TEXT,
+  approved_by       TEXT,
+  approval_level    TEXT NOT NULL DEFAULT 'manager',
+  status            TEXT NOT NULL DEFAULT 'approved',
+  discount_type     TEXT NOT NULL DEFAULT 'amount',
+  discount_cents    INTEGER NOT NULL DEFAULT 0,
+  discount_bp       INTEGER NOT NULL DEFAULT 0,
+  reason            TEXT,
+  requested_at      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  decided_at        TEXT,
+  expires_at        TEXT,
+  note              TEXT,
+  FOREIGN KEY (entity_id)    REFERENCES org_entities(id),
+  FOREIGN KEY (store_id)     REFERENCES org_stores(id),
+  FOREIGN KEY (requested_by) REFERENCES emp_employees(id),
+  FOREIGN KEY (approved_by)  REFERENCES emp_employees(id)
+);
+CREATE INDEX IF NOT EXISTS idx_txn_discount_approvals_store_status ON txn_discount_approvals(store_id, status, requested_at DESC);
 
 CREATE TABLE IF NOT EXISTS txn_order_items (
   -- Line items within an order.
@@ -502,6 +621,22 @@ CREATE INDEX IF NOT EXISTS idx_pay_tenant ON fin_payment_methods(tenant_id);
 CREATE INDEX IF NOT EXISTS idx_pay_entity ON fin_payment_methods(entity_id);
 CREATE INDEX IF NOT EXISTS idx_pay_store  ON fin_payment_methods(store_id);
 
+CREATE TABLE IF NOT EXISTS sys_gift_coupon_audit (
+  id                INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id         TEXT NOT NULL DEFAULT 'dan_hana_group',
+  actor_user_id     TEXT,
+  subject_type      TEXT NOT NULL,                         -- 'gift' | 'coupon_template' | 'coupon_instance'
+  subject_id        TEXT NOT NULL,
+  action            TEXT NOT NULL,
+  old_json          TEXT,
+  new_json          TEXT,
+  note              TEXT,
+  occurred_at       TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  FOREIGN KEY (actor_user_id) REFERENCES sys_users(id)
+);
+CREATE INDEX IF NOT EXISTS idx_gift_coupon_audit_subject ON sys_gift_coupon_audit(subject_type, subject_id, occurred_at DESC);
+CREATE INDEX IF NOT EXISTS idx_gift_coupon_audit_actor ON sys_gift_coupon_audit(actor_user_id, occurred_at DESC);
+
 -- ════════════════════════════════════════════════════════════════════════
 -- Seed data: system roles + tenant default
 -- ════════════════════════════════════════════════════════════════════════
@@ -512,5 +647,12 @@ INSERT OR IGNORE INTO sys_roles (id, name, description, rank) VALUES
   ('manager',  'Store Manager',    'Store-scoped; dual-sign daily close',                    60),
   ('staff',    'Staff',            'Operates POS; sells services/cards',                     40),
   ('customer', 'Customer',         'Limited; own profile + cards + complaints',              10);
+
+INSERT OR IGNORE INTO sys_settings (key, tenant_id, category, value, value_type, description) VALUES
+  ('pos_bank_slip_threshold_cents', 'dan_hana_group', 'pos', '100000', 'integer', 'Require bank slip upload for orders >= SGD 1000'),
+  ('pos_customer_signature_threshold_cents', 'dan_hana_group', 'pos', '50000', 'integer', 'Require customer signature for card sales >= SGD 500'),
+  ('pos_auto_sign_threshold_cents', 'dan_hana_group', 'pos', '5000', 'integer', 'Allow employee-only sign for walk-in orders <= SGD 50'),
+  ('complaint_default_sla_hours', 'dan_hana_group', 'complaint', '24', 'integer', 'Default complaint SLA in hours'),
+  ('discount_approval_threshold_bp', 'dan_hana_group', 'discount', '1000', 'integer', 'Default discount approval threshold in basis points');
 
 PRAGMA foreign_keys = ON;
