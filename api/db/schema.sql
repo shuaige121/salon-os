@@ -31,7 +31,8 @@ CREATE TABLE IF NOT EXISTS sys_users (
   failed_login_count INTEGER NOT NULL DEFAULT 0,
   locked_until      TEXT,
   created_at        TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
-  updated_at        TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+  updated_at        TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  FOREIGN KEY (employee_id) REFERENCES emp_employees(id)
 );
 CREATE INDEX IF NOT EXISTS idx_sys_users_tenant ON sys_users(tenant_id);
 CREATE INDEX IF NOT EXISTS idx_sys_users_employee ON sys_users(employee_id);
@@ -47,12 +48,19 @@ CREATE TABLE IF NOT EXISTS sys_user_roles (
   user_id           TEXT NOT NULL,
   role_id           TEXT NOT NULL,
   scope_store_id    TEXT,                                  -- null = global; otherwise role limited to one store
+  scope_entity_id   TEXT,                                  -- null = group-wide; otherwise role limited to one entity
   granted_at        TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   granted_by        TEXT,
-  PRIMARY KEY (user_id, role_id, scope_store_id),
+  UNIQUE (user_id, role_id, scope_store_id, scope_entity_id),
   FOREIGN KEY (user_id) REFERENCES sys_users(id),
-  FOREIGN KEY (role_id) REFERENCES sys_roles(id)
+  FOREIGN KEY (role_id) REFERENCES sys_roles(id),
+  FOREIGN KEY (scope_store_id) REFERENCES org_stores(id),
+  FOREIGN KEY (scope_entity_id) REFERENCES org_entities(id)
 );
+CREATE INDEX IF NOT EXISTS idx_user_roles_user   ON sys_user_roles(user_id);
+CREATE INDEX IF NOT EXISTS idx_user_roles_role   ON sys_user_roles(role_id);
+CREATE INDEX IF NOT EXISTS idx_user_roles_store  ON sys_user_roles(scope_store_id);
+CREATE INDEX IF NOT EXISTS idx_user_roles_entity ON sys_user_roles(scope_entity_id);
 
 CREATE TABLE IF NOT EXISTS sys_audit_log (
   -- WORM append-only; never UPDATE or DELETE rows here.
@@ -73,6 +81,23 @@ CREATE INDEX IF NOT EXISTS idx_audit_time     ON sys_audit_log(occurred_at DESC)
 CREATE INDEX IF NOT EXISTS idx_audit_subject  ON sys_audit_log(subject_type, subject_id);
 CREATE INDEX IF NOT EXISTS idx_audit_actor    ON sys_audit_log(actor_user_id);
 CREATE INDEX IF NOT EXISTS idx_audit_store    ON sys_audit_log(store_id, occurred_at);
+
+CREATE TABLE IF NOT EXISTS sys_transform_log (
+  id                INTEGER PRIMARY KEY AUTOINCREMENT,
+  run_id            TEXT NOT NULL,
+  source_key        TEXT NOT NULL,                         -- R2 key
+  endpoint          TEXT,
+  records_in        INTEGER NOT NULL DEFAULT 0,
+  records_written   INTEGER NOT NULL DEFAULT 0,
+  records_skipped   INTEGER NOT NULL DEFAULT 0,
+  errors_json       TEXT,
+  started_at        TEXT NOT NULL,
+  finished_at       TEXT,
+  status            TEXT NOT NULL                         -- running | ok | partial | failed
+);
+CREATE INDEX IF NOT EXISTS idx_transform_run    ON sys_transform_log(run_id);
+CREATE INDEX IF NOT EXISTS idx_transform_source ON sys_transform_log(source_key);
+CREATE INDEX IF NOT EXISTS idx_transform_status ON sys_transform_log(status, started_at);
 
 -- ════════════════════════════════════════════════════════════════════════
 -- org_*  Legal entities, addresses, stores
@@ -295,10 +320,11 @@ CREATE TABLE IF NOT EXISTS cst_complaints (
   detail            TEXT,
   assigned_to       TEXT,                                  -- user_id of handler
   sla_due_at        TEXT,                                  -- per business-rules.md
-  status            TEXT NOT NULL DEFAULT 'open',          -- open | in_progress | resolved | closed
+  status            TEXT NOT NULL DEFAULT 'received',      -- received | in_review | in_progress | resolved | escalated | closed
   resolution        TEXT,
   created_at        TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   resolved_at       TEXT,
+  CHECK (status IN ('received', 'in_review', 'in_progress', 'resolved', 'escalated', 'closed')),
   FOREIGN KEY (customer_id) REFERENCES cst_customers(id),
   FOREIGN KEY (store_id)    REFERENCES org_stores(id)
 );
