@@ -1,0 +1,47 @@
+name = "salon-scraper"
+main = "src/index.ts"
+compatibility_date = "2026-04-01"
+account_id = "f41aba71244aebf80643767410bb1dfc"
+
+# Cron: 每小时 (SGT 每小时整点触发 · 实际为 UTC 每小时整点 · SGT +8 不影响)
+# 每次爬"昨天"全量 (mrrj 业务数据日切 · 今日数据未结账)
+# 幂等 upsert · 重跑只会把最新值覆盖到 D1, R2 累积当小时快照
+[triggers]
+crons = ["0 * * * *"]
+
+# D1 结构化数据库 (mrrj-salon · 新建 2026-04-22 · 避开老 salon DB 已有的 v0 schema)
+[[d1_databases]]
+binding = "DB"
+database_name = "mrrj-salon"
+database_id = "eb3ba744-d44d-4664-82c2-defc935d78c2"
+
+# KV — 缓存 mrrj JWT + 记爬取状态
+[[kv_namespaces]]
+binding = "TOKENS"
+id = "684ca1d251cf4d8a9b44da50e2ec1e62"
+
+[[kv_namespaces]]
+binding = "STATE"
+id = "8003e47a1ede4d17a3ed8fa24401a6ab"  # reuse WECOM namespace
+
+# R2 — 原始 JSONL 每日备份
+[[r2_buckets]]
+binding = "BACKUPS"
+bucket_name = "salon-import-backups"
+
+# Queue — 切分爬取任务
+[[queues.producers]]
+queue = "salon-scrape-jobs"
+binding = "SCRAPE_QUEUE"
+
+[[queues.consumers]]
+queue = "salon-scrape-jobs"
+max_batch_size = 10
+max_batch_timeout = 30
+max_retries = 3
+dead_letter_queue = "salon-scrape-dlq"
+
+# Secrets (手动设置 — 凭据从 1Password 取，绝不写在仓库里):
+# wrangler secret put MRRJ_MOBILE       # 交互输入
+# wrangler secret put MRRJ_PASSWORD     # 交互输入
+# wrangler secret put CRON_SECRET       # 任意 UUID，防止 HTTP 强制触发被乱调

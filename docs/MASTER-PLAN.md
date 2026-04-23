@@ -526,12 +526,18 @@ Mono (数字/code):   JetBrains Mono
 
 ### 合规
 10. [ ] 10 家 Pte Ltd 每家 **GST 注册状态**（哪些注册了哪些没）· 影响报表
-11. [ ] 外劳 FWL tier 具体数字（现在用 placeholder $450）
+11. [x] ~~外劳 FWL tier~~ → MOM 标准费率表已吸收自 `docs/BUSINESS-RULES.md`（WP $450 · SP $650 · EP $0）
 
 ### 技术
-12. [ ] **D1 database_id**（当前 blocker）
+12. [x] ~~**D1 database_id**~~ → `sg` uuid `b1347651-...-f351e` · 2026-04-23
 13. [ ] Supabase / Meta Business / 新 CF token 要不要 · 现阶段先跑 D1 不需
 14. [ ] Bug tracker 选啥（微信群 · Notion · Linear · 你说哪个）
+
+### 已吸收（从 mrrj-migration 归一 · 2026-04-23）
+15. [x] **SGP CPF** 17% · 口径见 `docs/BUSINESS-RULES.md`
+16. [x] **tenure_months** 动态实际工作月数（不再固定 36 月）
+17. [x] **profit3y** 定义:service_revenue − actual_cost · 含 CNY bonus · 无双算
+18. [x] **月成本公式**:默认值兜底 + 国籍分支 + FWL lookup table
 
 ---
 
@@ -541,9 +547,10 @@ Mono (数字/code):   JetBrains Mono
 |---|---|
 | CF KV × 2 | ✅ 建好（id 记在 api/wrangler.toml）|
 | CF R2 × 3 | ✅ 建好 |
-| CF D1 | ⏳ 等 Joe |
+| CF D1 `sg` | ✅ 2026-04-23 APAC |
 | api Worker 代码骨架 | ✅ 完成（hello world + /health）|
-| api deploy | ⏳ 等 D1 id |
+| api deploy | ✅ `https://api.salonosg.com/health` 200 · 2026-04-23 |
+| salonosg.com (CF Registrar) | ✅ 2026-04-23 |
 | web Worker 代码 | ⏳ 下一步 C1 |
 | web deploy | ⏳ |
 | 设计师 agent fire | ⏳ 等 C1 打底完 |

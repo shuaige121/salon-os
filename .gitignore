@@ -9,3 +9,7 @@ dist
 *.log
 .DS_Store
 *.tsbuildinfo
+
+# Migration · generated SQL seed (regenerate with migration/seed/build_seed.py)
+migration/seed/sql/
+migration/seed/__pycache__/
