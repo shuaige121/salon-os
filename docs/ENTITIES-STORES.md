@@ -34,7 +34,7 @@
 | `1732148753520340994` | callista503 | 7 | New Gen Studio |
 | `1732148748696891393` | Callista826 | 1 | Callista Studio @ Spa |
 | `1732148746041896961` | Callista Studio | 2 | Callista Studio |
-| `1732148751230251009` | callista studio beauty | **?** | 疑问:是 Potong Pasir 的美容子档还是独立? |
+| `1732148751230251009` | callista studio beauty | 1 | ✅ Tampines 826 Callista Studio @ Spa 的美容子档(Joe 确认 2026-04-23 · 5 stylist + joe) |
 | `1684250984155914242` | bbstudio502 | 8 | BB Studio |
 | `1732148758255710209` | Cleo@spa | 11 | Saeloun Sijag(Hair) |
 | `1732148760608714753` | Cleo Beauty | 10 | Cleo Studio @ Spa(Beauty) |
@@ -47,12 +47,12 @@
 | `1852191056278523906` | Dan Hana502 (CLOSED 2025-04) | 9? | 可能前身 = Dan Hana Salon Pte Ltd |
 | `1732148731841916928` | new gen101-企业 (0 orders) | — | 不是店 · 是集团账户 Dan Hana Group |
 
-## Joe 剩余待确认
+## Joe 确认进度
 
-1. **callista studio beauty** 是 Potong Pasir 148 的美容子档,还是另一个地址?
-2. ~~Dan Hana beauty~~ ✅ Yishun 417 Dan Hana 的美容子档(2026-04-23 确认)
-3. **Style beauty** 是 Hougang 106 Style Fashion 的美容子档(同地址同实体)吧?(店已关不急)
-4. **两家已关店**(Callista@Spa 2024-06 · callistabeauty 2023-04)—关店前的地址 + 法人是?(不迁订单,但 schema 留历史)
+1. ~~callista studio beauty~~ ✅ Tampines 826 Callista Studio @ Spa Pte Ltd 的美容子档(2026-04-23 确认)
+2. ~~Dan Hana beauty~~ ✅ Yishun 417 Dan Hana Pte Ltd 的美容子档(2026-04-23 确认)
+3. ~~Style beauty~~ ✅ Hougang 106 Style Fashion Salon 的美容子档(随主店关店)
+4. **两家更早关店未确认**(Callista@Spa 2024-06 · callistabeauty 2023-04)— 不迁订单,schema 留历史 · `entity_id=NULL + needs_review`
 
 ## 3 个问题待决
 
