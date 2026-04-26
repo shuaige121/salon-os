@@ -1,16 +1,17 @@
 # Salon OS — Claude Context
 
 > 任何 Claude session 进到这个目录要读的第一份文件。保持短。
-> 真正的进度看 `docs/PROGRESS.md`。真正的计划看 `docs/MASTER-PLAN.md`。
+> 真正的进度看 `docs/PROGRESS.md`。
+> 当前新的产品规格看 `docs/lean-os/README.md`；旧 `docs/MASTER-PLAN.md` 只作历史参考。
 
 ## 这是什么
 
-Joe Chow 的 SG 美业连锁 **自建 SaaS** · 替代中国茂日软件 Pro。
+Joe Chow 的 SG 美业连锁 **内部多店运营系统** · 替代中国茂日软件 Pro。
 **10 家 Pte Ltd 法人 · 11 个物理门店(10 活 + 1 关) · 35k 会员 · 558k 历史订单**
 
-## 当前目标(Phase 0 → Phase 1 过渡)
+## 当前目标
 
-灌完 mrrj 历史数据 → `sg` D1 → 开 Phase 2 (C2-C6 设计师合同并行做前端)
+先按 `docs/lean-os/` 把数据库字段、公式、页面、权限、审计逻辑定清楚，再收敛现有代码。不要继续按外部 SaaS 平台化方向扩张。
 
 ## 技术栈 · 决定了就别改
 
@@ -24,7 +25,8 @@ Joe Chow 的 SG 美业连锁 **自建 SaaS** · 替代中国茂日软件 Pro。
 
 | 事 | 位置 |
 |---|---|
-| 单一真相源 | `docs/MASTER-PLAN.md` |
+| 当前单一真相源 | `docs/lean-os/README.md` |
+| 旧大计划(历史参考) | `docs/MASTER-PLAN.md` |
 | 进度 | `docs/PROGRESS.md` |
 | 业务规则(Joe 已决) | `docs/BUSINESS-RULES.md` |
 | 法人/店/地址映射 | `docs/ENTITIES-STORES.md` |

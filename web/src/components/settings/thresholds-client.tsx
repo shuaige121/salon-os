@@ -16,7 +16,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { RoleSwitcher } from '@/components/settings/role-switcher';
 import { ForbiddenPage } from '@/components/settings/forbidden-page';
-import { getSession } from '@/lib/auth/mock';
+import { useSession } from '@/hooks/use-session';
 import { can } from '@/lib/permissions';
 import {
   getThresholds,
@@ -63,7 +63,11 @@ const FIELDS: FieldDef[] = [
 ];
 
 export function ThresholdsClient() {
-  const [role, setRole] = useState<string>('boss');
+  // C8-A3: role comes from `useSession()` (real /auth/me) instead of mock.
+  // Fallback to 'boss' during initial `isLoading` matches the pre-C8 demo
+  // behavior; the real role refines the RBAC branch once /auth/me resolves.
+  const { session } = useSession();
+  const role = session?.role ?? 'boss';
   const [values, setValues] = useState<ThresholdsState>({
     bank_slip_threshold_cents: 100_000,
     auto_sign_threshold_cents: 5_000,
@@ -76,8 +80,6 @@ export function ThresholdsClient() {
     hydrateThresholds();
     const t = getThresholds();
     setValues(t);
-    const session = getSession();
-    if (session) setRole(session.role);
   }, []);
 
   const allowed = can(role as Parameters<typeof can>[0], 'settings.thresholds');

@@ -12,9 +12,13 @@
 
 export type AuditAction =
   | 'gift.create'
+  | 'gift.update'
+  | 'gift.archive'
   | 'gift.revoke'
   | 'gift.bulk_issue'
   | 'coupon.create'
+  | 'coupon.update'
+  | 'coupon.archive'
   | 'coupon.revoke'
   | 'coupon.bulk_issue';
 

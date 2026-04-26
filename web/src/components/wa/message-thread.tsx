@@ -8,13 +8,16 @@ import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { formatDateTime } from '@/lib/format';
+import { can } from '@/lib/permissions';
 import type { WaConversation, WaMessage, MsgDirection } from '@/lib/fixtures/wa';
 import type { Role } from '@salon-os/shared';
 
 function canSendMessage(role: Role, conv: WaConversation): boolean {
   // Staff can only reply to conversations for members they've served
   // In fixture mock: staff can reply to all their store's convos; manager/boss full access
-  if (role === 'boss' || role === 'finance' || role === 'manager') return true;
+  // C8-C: `wa.reply_always` grants unconditional reply to boss/finance/manager.
+  // Staff/customer fall through to the "conversation must be open" rule.
+  if (can(role, 'wa.reply_always')) return true;
   return conv.status === 'open';
 }
 

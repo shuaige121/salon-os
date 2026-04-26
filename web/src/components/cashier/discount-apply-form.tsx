@@ -343,6 +343,12 @@ function ThresholdGuide({
               <span className="text-foreground-soft">
                 ≥ {pct}% · {formatCents(atCents, locale)}
               </span>
+              {/*
+                C8-C: `role` here is the approval *tier label* returned by
+                `discountApprovalRole(pct)` — NOT the current user's RBAC
+                role. This is pure UI color-coding of the approval chip, so
+                literal string compares are correct and intentional.
+              */}
               <span className={cn(
                 'rounded-full px-2 py-0.5 font-medium',
                 role === 'manager' && 'bg-info/10 text-info',

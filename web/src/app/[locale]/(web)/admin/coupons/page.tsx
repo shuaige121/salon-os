@@ -1,14 +1,13 @@
 /**
  * C13 · /admin/coupons — RSC shell.
+ *
+ * C8-C (2026-04-24): removed the `return 'boss'` inferRole stub. The role
+ * now comes from the middleware-injected `x-user-role` header (verified JWT).
+ * Client-side RBAC gate (`CouponsAdminClient`) still runs and can show the
+ * 403 page if a non-privileged user slips through route-level protection.
  */
-import { cookies } from 'next/headers';
 import { CouponsAdminClient } from './coupons-client';
-import type { Role } from '@salon-os/shared';
-
-function inferRole(): Role {
-  // Demo default: boss. Replace with C8 JWT decode in production.
-  return 'boss';
-}
+import { getServerRole } from '@/lib/auth/server-session';
 
 export default async function CouponsAdminPage({
   params
@@ -16,8 +15,7 @@ export default async function CouponsAdminPage({
   params: Promise<{ locale: string }>;
 }) {
   const { locale } = await params;
-  await cookies();
-  const role = inferRole();
+  const role = await getServerRole();
 
   return (
     <CouponsAdminClient

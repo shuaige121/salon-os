@@ -4,8 +4,15 @@
  * C13 · /admin/gifts — Gift instance list + filter + revoke + bulk issue.
  *
  * RBAC guard: requireAnyOf(['coupon.create','gift.create'])
- * — mock source: fixtures/admin/permissions-mock.ts
- * — C6 agent provides authority lib/permissions.ts · merge and switch then.
+ *
+ * C8-C (2026-04-24): migrated `requireAnyOf` from the mock fixture to the
+ * canonical `@/lib/permissions` module. Permission keys resolve against the
+ * shared PERMISSIONS map — same semantics, single source of truth.
+ *
+ * P5-B3 (2026-04-24): template-level data now persisted to D1 via /api/gifts.
+ * The `useGifts` hook replaces the `MOCK_GIFT_TEMPLATES` import for the bulk-
+ * issue template picker. Instance-level state (revoke, bulk issue) stays on
+ * MOCK_GIFT_INSTANCES until the future `mkt_gift_instances` contract lands.
  *
  * Mobile-first · zh-CN · no new dependencies.
  */
@@ -43,11 +50,10 @@ import {
 } from '@/components/ui/table';
 import { AccessDenied } from '@/components/admin/access-denied';
 import { AuditPanel } from '@/components/admin/audit-panel';
-import { requireAnyOf } from '@/lib/fixtures/admin/permissions-mock';
+import { requireAnyOf } from '@/lib/permissions';
 import { appendAudit } from '@/lib/fixtures/admin/audit/log';
 import {
   MOCK_GIFT_INSTANCES,
-  MOCK_GIFT_TEMPLATES,
   generateGiftCode,
   type GiftInstance,
   type GiftStatus
@@ -56,6 +62,7 @@ import {
   MOCK_SEGMENTS,
   type SegmentKey
 } from '@/lib/fixtures/admin/coupons';
+import { useGifts } from '@/hooks/use-gifts';
 import { formatCents } from '@/lib/money';
 import type { Role } from '@salon-os/shared';
 
@@ -95,13 +102,20 @@ function GiftsAdminContent({
 }) {
   void role;
 
+  // P5-B3 · templates come from D1 via /api/gifts. Instances still on mock.
+  const giftsQuery = useGifts({ status: 'active' });
+  const templates = useMemo(
+    () => giftsQuery.data?.items ?? [],
+    [giftsQuery.data]
+  );
+
   const [instances, setInstances] = useState<GiftInstance[]>(() => [...MOCK_GIFT_INSTANCES]);
   const [filterStatus, setFilterStatus] = useState<FilterStatus>('all');
   const [search, setSearch] = useState('');
   const [revokeTarget, setRevokeTarget] = useState<GiftInstance | null>(null);
   const [bulkOpen, setBulkOpen] = useState(false);
   const [bulkDraft, setBulkDraft] = useState<BulkIssueDraft>({
-    templateId: MOCK_GIFT_TEMPLATES[0]?.id ?? '',
+    templateId: '',
     segmentKey: 'all_active',
     note: ''
   });
@@ -142,25 +156,28 @@ function GiftsAdminContent({
   };
 
   const handleBulkIssue = () => {
-    const tpl = MOCK_GIFT_TEMPLATES.find((t) => t.id === bulkDraft.templateId);
+    const tpl = templates.find((t) => t.id === bulkDraft.templateId);
     const seg = MOCK_SEGMENTS.find((s) => s.key === bulkDraft.segmentKey);
     if (!tpl || !seg) return;
 
     const now = new Date().toISOString();
-    const expiry = new Date(Date.now() + tpl.validityDays * 86_400_000).toISOString();
+    const expiry = new Date(Date.now() + tpl.validity_days * 86_400_000).toISOString();
 
+    // NOTE P5-B3: bulk-issue instances remain mock — the future
+    // `mkt_gift_instances` table + server-side issue endpoint will replace
+    // this hand-generated preview.
     const newInstances: GiftInstance[] = Array.from({ length: Math.min(seg.count, 3) }).map(
       (_, i) => ({
         id: `gft_inst_bulk_${Date.now()}_${i}`,
         templateId: tpl.id,
-        templateName: tpl.name,
+        templateName: tpl.name_zh,
         giftCode: generateGiftCode(),
-        faceValueCents: tpl.faceValueCents,
+        faceValueCents: Number(tpl.face_value_cents),
         status: 'active' as const,
         issuedTo: `会员批量 ${i + 1} [mock]`,
         issuedAt: now,
         expiresAt: expiry,
-        entityName: tpl.entityName,
+        entityName: tpl.entity_id ?? '—',
         storeIssuedAt: '系统批量',
         note: bulkDraft.note || `批量发放 · 分群：${seg.labelZh}`
       })
@@ -169,7 +186,7 @@ function GiftsAdminContent({
     setInstances((prev) => [...newInstances, ...prev]);
     appendAudit(
       'gift.bulk_issue',
-      `批量发放 ${seg.count} 张「${tpl.name}」→ 分群「${seg.labelZh}」`
+      `批量发放 ${seg.count} 张「${tpl.name_zh}」→ 分群「${seg.labelZh}」`
     );
     toast.success(`已批量发放 ${seg.count} 张（mock 预览 3 张）`);
     setBulkOpen(false);
@@ -389,9 +406,9 @@ function GiftsAdminContent({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {MOCK_GIFT_TEMPLATES.filter((t) => t.active).map((t) => (
+                  {templates.filter((t) => t.active === 1).map((t) => (
                     <SelectItem key={t.id} value={t.id}>
-                      {t.name} · {formatCents(t.faceValueCents, locale)}
+                      {t.name_zh} · {formatCents(Number(t.face_value_cents), locale)}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -425,15 +442,15 @@ function GiftsAdminContent({
             </div>
             {/* Preview */}
             {(() => {
-              const tpl = MOCK_GIFT_TEMPLATES.find((t) => t.id === bulkDraft.templateId);
+              const tpl = templates.find((t) => t.id === bulkDraft.templateId);
               const seg = MOCK_SEGMENTS.find((s) => s.key === bulkDraft.segmentKey);
               if (!tpl || !seg) return null;
               return (
                 <p className="rounded-md bg-accent px-3 py-2 text-xs text-foreground-soft">
                   预计发放 <strong>{seg.count.toLocaleString()}</strong> 张 ·{' '}
-                  <strong>{tpl.name}</strong> · 面值{' '}
-                  <strong>{formatCents(tpl.faceValueCents, locale)}</strong> · 有效期{' '}
-                  <strong>{tpl.validityDays}</strong> 天
+                  <strong>{tpl.name_zh}</strong> · 面值{' '}
+                  <strong>{formatCents(Number(tpl.face_value_cents), locale)}</strong> · 有效期{' '}
+                  <strong>{tpl.validity_days}</strong> 天
                 </p>
               );
             })()}

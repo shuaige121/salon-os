@@ -1,16 +1,81 @@
 'use client';
 
-import useSWR from 'swr';
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Card, CardContent } from '@/components/ui/card';
-import { REVENUE_BY_STORE } from '@/lib/fixtures/reports/revenue';
-import { formatCents, formatNumber } from '@/lib/fixtures/format';
+/**
+ * Salon OS · Revenue by store — P5-C1 live wire-up + P0 scope-leak fix.
+ *
+ * Previously this page rendered `REVENUE_BY_STORE` — a fixture with all 11
+ * stores, exposed regardless of role. **The manager JWT saw cross-store data
+ * here.** P5-C1 migrates onto `useRevenueReport({ groupBy: 'store' })` which
+ * enforces scope server-side via `effectiveStoreId`: manager sees exactly
+ * their own-store row, boss / finance see the full list.
+ *
+ * Row shape per server contract:
+ *   store_id, store_name, gross_cents, net_cents, consume_cents,
+ *   topup_cents, package_cents, refund_cents, txn_count, refund_count
+ *
+ * Default range: last 90 SGT days.
+ */
 
-async function fetch() { return REVENUE_BY_STORE; }
+import { useMemo, useState } from 'react';
+import { useTranslations } from 'next-intl';
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis
+} from 'recharts';
+import { AlertTriangle } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { ReportFilterBar } from '@/components/reports/report-filter-bar';
+import { formatCents, formatNumber } from '@/lib/fixtures/format';
+import { useRevenueReport } from '@/hooks/use-revenue-report';
+
+function sgtTodayIso(): string {
+  const now = new Date();
+  const sgtMs = now.getTime() + 8 * 3600 * 1000;
+  return new Date(sgtMs).toISOString().slice(0, 10);
+}
+
+function shiftSgtDate(iso: string, days: number): string {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+type StoreRow = {
+  storeId: string;
+  storeName: string;
+  grossCents: number;
+  consumeCents: number;
+  topupCents: number;
+  refundCents: number;
+  txCount: number;
+};
 
 export function RevenueByStoreClient({ locale: _locale }: { locale: string }) {
-  const { data: rows } = useSWR('revenue-by-store', fetch);
-  const stores = rows ?? [];
+  const tState = useTranslations('reports.revenue.state');
+
+  const [from, setFrom] = useState<string>(() => shiftSgtDate(sgtTodayIso(), -89));
+  const [to, setTo] = useState<string>(() => sgtTodayIso());
+
+  const query = useRevenueReport({ from, to, groupBy: 'store' });
+
+  const stores: StoreRow[] = useMemo(() => {
+    if (!query.data) return [];
+    return query.data.rows.map((r) => ({
+      storeId: r.store_id ?? '',
+      storeName: r.store_name ?? r.store_id ?? '',
+      grossCents: Number(r.gross_cents ?? '0'),
+      consumeCents: Number(r.consume_cents ?? '0'),
+      topupCents: Number(r.topup_cents ?? '0'),
+      refundCents: Number(r.refund_cents ?? '0'),
+      txCount: Number(r.txn_count ?? 0)
+    }));
+  }, [query.data]);
 
   const chartData = stores.map((s) => ({
     name: s.storeName,
@@ -21,21 +86,57 @@ export function RevenueByStoreClient({ locale: _locale }: { locale: string }) {
 
   return (
     <div className="flex flex-col gap-4">
+      <ReportFilterBar
+        granularity="day"
+        onGranularityChange={() => {
+          /* no-op: this page aggregates over range */
+        }}
+        dateFrom={from}
+        dateTo={to}
+        onDateFromChange={setFrom}
+        onDateToChange={setTo}
+      />
+
+      {query.isError && (
+        <Card className="border-destructive/40 bg-destructive/5">
+          <CardContent className="flex items-center gap-3 p-4 text-sm">
+            <AlertTriangle className="size-4 shrink-0 text-destructive" aria-hidden />
+            <div className="flex-1">
+              <p className="font-medium text-destructive">{tState('errorTitle')}</p>
+              <p className="text-muted-foreground">{query.error?.message || tState('errorDefault')}</p>
+            </div>
+            <Button variant="outline" size="sm" onClick={() => query.refetch()} disabled={query.isFetching}>
+              {tState('retry')}
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
       <Card>
         <CardContent className="p-5">
           <div className="h-80 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={chartData} layout="vertical" margin={{ top: 4, right: 16, bottom: 4, left: 80 }}>
-                <CartesianGrid stroke="var(--color-border)" strokeDasharray="3 3" horizontal={false} />
-                <XAxis type="number" fontSize={10} tickFormatter={(v) => `$${(v / 1000).toFixed(0)}k`} stroke="var(--color-foreground-soft)" />
-                <YAxis type="category" dataKey="name" fontSize={11} width={76} stroke="var(--color-foreground-soft)" />
-                <Tooltip
-                  contentStyle={{ background: 'var(--color-surface-elev)', border: '1px solid var(--color-border)', borderRadius: '0.75rem', fontSize: '0.8rem' }}
-                  formatter={(v, name) => [`$${formatNumber(Number(v ?? 0))}`, name === 'gross' ? '毛营收' : name === 'consume' ? '消费' : '充值']}
-                />
-                <Bar dataKey="gross" fill="var(--color-primary)" radius={[0, 4, 4, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
+            {query.isPending ? (
+              <div className="flex h-full w-full items-center justify-center text-sm text-muted-foreground">
+                {tState('loading')}
+              </div>
+            ) : stores.length === 0 ? (
+              <div className="flex h-full w-full items-center justify-center text-sm text-muted-foreground">
+                {tState('empty')}
+              </div>
+            ) : (
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={chartData} layout="vertical" margin={{ top: 4, right: 16, bottom: 4, left: 80 }}>
+                  <CartesianGrid stroke="var(--color-border)" strokeDasharray="3 3" horizontal={false} />
+                  <XAxis type="number" fontSize={10} tickFormatter={(v) => `$${(v / 1000).toFixed(0)}k`} stroke="var(--color-foreground-soft)" />
+                  <YAxis type="category" dataKey="name" fontSize={11} width={76} stroke="var(--color-foreground-soft)" />
+                  <Tooltip
+                    contentStyle={{ background: 'var(--color-surface-elev)', border: '1px solid var(--color-border)', borderRadius: '0.75rem', fontSize: '0.8rem' }}
+                    formatter={(v, name) => [`$${formatNumber(Number(v ?? 0))}`, name === 'gross' ? '毛营收' : name === 'consume' ? '消费' : '充值']}
+                  />
+                  <Bar dataKey="gross" fill="var(--color-primary)" radius={[0, 4, 4, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            )}
           </div>
         </CardContent>
       </Card>

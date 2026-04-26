@@ -1,0 +1,48 @@
+name: pr
+
+# Fast-feedback gate for pull requests (T1 / CEO Q5 decision).
+# Runs unit tests + typecheck + lint only. Heavy Playwright e2e is
+# deferred to the `main` workflow on merge.
+
+on:
+  pull_request:
+    branches: [master, main]
+  workflow_dispatch:
+
+concurrency:
+  group: pr-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint-typecheck-unit:
+    name: lint + typecheck + unit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.12.1
+          run_install: false
+
+      - name: Use Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck (all workspaces)
+        run: pnpm -r typecheck
+
+      - name: Lint (all workspaces with a lint script)
+        run: pnpm -r --if-present lint
+
+      - name: Unit tests (vitest, all workspaces)
+        run: pnpm -r --if-present test:unit

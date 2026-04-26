@@ -1,98 +1,29 @@
-import { ArrowLeft } from 'lucide-react';
-import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
-import { Separator } from '@/components/ui/separator';
-import { NationalityBadge } from '@/components/app/staff/nationality-badge';
-import { NricField } from '@/components/app/staff/nric-field';
-import { StaffDetailTabs } from '@/components/app/staff/staff-detail-tabs';
-import { Link } from '@/i18n/navigation';
-import { getEmployeeById } from '@/lib/fixtures/staff';
-import { getStoreById } from '@/lib/fixtures/stores';
+import { StaffDetailLiveClient } from './staff-detail-client';
 
+/**
+ * P5-C2 · Staff detail page — live `/api/employees/:id`.
+ *
+ * Replaces the `getEmployeeById` fixture lookup. Any real employee id
+ * (including the 29-row live set) now resolves; invalid ids surface a
+ * 404 notFound page. Scope is enforced server-side — manager querying
+ * another store's employee gets 403 which the client renders as
+ * notFound() too (indistinguishable from UX perspective).
+ *
+ * We delegate the render to a client component so the SWR + auth-cookie
+ * plumbing stays consistent with the other P5-C2 pages. The translation
+ * namespace is loaded here at the RSC layer and handed down.
+ */
 export default async function StaffDetailPage({
   params
 }: {
   params: Promise<{ locale: string; id: string }>;
 }) {
   const { locale, id } = await params;
-  const employee = getEmployeeById(id);
-  if (!employee) {
-    notFound();
-  }
-  const t = await getTranslations({ locale, namespace: 'staff.detail' });
-  const store = getStoreById(employee.primaryStoreId);
+  // We pre-load the translations on the RSC side but the client does the
+  // fetch + render — this keeps the i18n warming path identical to
+  // the original page.
+  await getTranslations({ locale, namespace: 'staff.detail' });
 
-  return (
-    <div className="flex flex-col gap-6 px-4 py-8 lg:px-8">
-      {/* Top bar */}
-      <div className="flex items-center justify-between">
-        <Button asChild variant="ghost" size="sm">
-          <Link href="/staff" className="inline-flex items-center gap-2">
-            <ArrowLeft className="size-4" /> {t('back')}
-          </Link>
-        </Button>
-      </div>
-
-      <div className="grid gap-6 lg:grid-cols-[320px_1fr]">
-        {/* Left basic info card */}
-        <Card className="h-fit">
-          <CardContent className="space-y-4 p-6">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h1 className="font-display text-2xl italic text-foreground">
-                  {employee.name}
-                </h1>
-                <p className="mt-1 font-mono text-xs text-muted-foreground">
-                  {employee.employeeCode}
-                </p>
-              </div>
-              <Badge variant={employee.status === 'active' ? 'success' : 'outline'}>
-                {employee.status === 'active' ? 'active' : 'resigned'}
-              </Badge>
-            </div>
-            <Separator />
-            <InfoRow label={t('code')} value={employee.employeeCode} mono />
-            <InfoRow label={t('mobile')} value={employee.mobile} mono />
-            <InfoRow label={t('store')} value={store?.name ?? '—'} />
-            <InfoRow
-              label={t('nationality')}
-              value={<NationalityBadge nationality={employee.nationality} />}
-            />
-            <InfoRow label={t('hiredAt')} value={employee.hiredAt} mono />
-            <InfoRow
-              label={t('nric')}
-              value={<NricField value={employee.nric} />}
-            />
-          </CardContent>
-        </Card>
-
-        {/* Right tab surface */}
-        <div className="min-w-0">
-          <StaffDetailTabs employee={employee} locale={locale} />
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function InfoRow({
-  label,
-  value,
-  mono
-}: {
-  label: string;
-  value: React.ReactNode;
-  mono?: boolean;
-}) {
-  return (
-    <div className="flex items-start justify-between gap-3 text-sm">
-      <span className="text-xs uppercase tracking-wide text-muted-foreground">
-        {label}
-      </span>
-      <span className={mono ? 'font-mono text-sm' : 'text-sm'}>{value}</span>
-    </div>
-  );
+  return <StaffDetailLiveClient id={id} locale={locale} />;
 }

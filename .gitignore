@@ -8,10 +8,19 @@ node_modules
 dist
 *.log
 .DS_Store
+.codex
 *.tsbuildinfo
+
+# Test artifacts (Vitest/Playwright)
+coverage/
+playwright-report/
+test-results/
+blob-report/
+playwright/.cache/
 
 # Migration · generated SQL seed (regenerate with migration/seed/build_seed.py)
 migration/seed/sql/
 migration/seed/__pycache__/
 migration/transform/out/
+migration/transform/out-jsonl/
 migration/transform/__pycache__/

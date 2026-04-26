@@ -4,7 +4,19 @@
  * C13 · /admin/coupons — Coupon template list + new + bulk issue + revoke instances.
  *
  * RBAC guard: requireAnyOf(['coupon.create','gift.create'])
- * — mock source: fixtures/admin/permissions-mock.ts
+ *
+ * C8-C (2026-04-24): migrated `requireAnyOf` from the mock fixture to the
+ * canonical `@/lib/permissions` module. Permission keys (`coupon.create`,
+ * `gift.create`) now resolve against the shared PERMISSIONS map.
+ *
+ * P5-B3 (2026-04-24): swap local `setTemplates` + `MOCK_COUPON_TEMPLATES`
+ * mutation for real POST/PATCH/DELETE against /api/coupons via TanStack hooks
+ * (`useCoupons`, `useCreateCoupon`, `useUpdateCoupon`). The UI shape is
+ * preserved verbatim — the template table now reads from `data?.items ?? []`
+ * and mutations use async callbacks that invalidate the list on success.
+ * Instance-level operations (revoke, bulk issue) still use the MOCK fixture
+ * because instance persistence is out of scope for this contract (pending
+ * `mkt_coupon_instances` table in a follow-up).
  *
  * Mobile-first · zh-CN · no new dependencies.
  */
@@ -42,27 +54,37 @@ import {
 } from '@/components/ui/table';
 import { AccessDenied } from '@/components/admin/access-denied';
 import { AuditPanel } from '@/components/admin/audit-panel';
-import { requireAnyOf } from '@/lib/fixtures/admin/permissions-mock';
+import { requireAnyOf } from '@/lib/permissions';
 import { appendAudit } from '@/lib/fixtures/admin/audit/log';
 import {
-  MOCK_COUPON_TEMPLATES,
   MOCK_COUPON_INSTANCES,
   MOCK_SEGMENTS,
   generateCouponCode,
-  type CouponTemplate,
   type CouponInstance,
   type CouponTemplateKind,
   type SegmentKey
 } from '@/lib/fixtures/admin/coupons';
+import {
+  useCoupons,
+  useCreateCoupon,
+  useUpdateCoupon,
+  type CouponRow
+} from '@/hooks/use-coupons';
 import { formatBps, formatCents, parseDollarsToCents } from '@/lib/money';
 import type { Role } from '@salon-os/shared';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
+//
+// Post P5-B3: the row type is now `CouponRow` (wire shape from /api/coupons)
+// where `value_cents` / `threshold_cents` are BIGINT-as-string and `name_zh`
+// replaces `name`. `renderValue` + `parseValueString` absorb the wire-side
+// conversion so the existing UI logic doesn't have to care.
 
-function renderValue(tpl: CouponTemplate, locale: 'zh-CN' | 'en'): string {
-  if (tpl.kind === 'discount') return formatBps(tpl.value) + ' 折扣';
-  if (tpl.kind === 'voucher') return formatCents(tpl.value, locale) + ' 代金券';
-  return formatCents(tpl.value, locale) + ' 固定价';
+function renderValue(tpl: CouponRow, locale: 'zh-CN' | 'en'): string {
+  const v = Number(tpl.value_cents);
+  if (tpl.kind === 'discount') return formatBps(v) + ' 折扣';
+  if (tpl.kind === 'voucher') return formatCents(v, locale) + ' 代金券';
+  return formatCents(v, locale) + ' 固定价';
 }
 
 type DraftTpl = {
@@ -108,13 +130,23 @@ function CouponsAdminContent({
 }) {
   void role;
 
-  const [templates, setTemplates] = useState<CouponTemplate[]>(() => [...MOCK_COUPON_TEMPLATES]);
+  // P5-B3 · templates come from D1 via /api/coupons. Instances still on mock
+  // fixture until `mkt_coupon_instances` lands in a follow-up contract.
+  const couponsQuery = useCoupons({ status: 'all' });
+  const createMutation = useCreateCoupon();
+  const updateMutation = useUpdateCoupon();
+
+  const templates = useMemo<CouponRow[]>(
+    () => couponsQuery.data?.items ?? [],
+    [couponsQuery.data]
+  );
+
   const [instances, setInstances] = useState<CouponInstance[]>(() => [...MOCK_COUPON_INSTANCES]);
   const [search, setSearch] = useState('');
   const [tplDraft, setTplDraft] = useState<DraftTpl | null>(null);
   const [revokeTarget, setRevokeTarget] = useState<CouponInstance | null>(null);
   const [bulkOpen, setBulkOpen] = useState(false);
-  const [bulkTemplateId, setBulkTemplateId] = useState<string>(MOCK_COUPON_TEMPLATES[0]?.id ?? '');
+  const [bulkTemplateId, setBulkTemplateId] = useState<string>('');
   const [bulkSegment, setBulkSegment] = useState<SegmentKey>('all_active');
   const [bulkNote, setBulkNote] = useState('');
   const [auditKey, setAuditKey] = useState(0);
@@ -123,14 +155,14 @@ function CouponsAdminContent({
   const filteredTemplates = useMemo(
     () =>
       templates.filter((t) =>
-        t.name.toLowerCase().includes(search.trim().toLowerCase())
+        t.name_zh.toLowerCase().includes(search.trim().toLowerCase())
       ),
     [templates, search]
   );
 
   // ── Template create / edit ──────────────────────────────────────────────
 
-  const saveTpl = () => {
+  const saveTpl = async () => {
     if (!tplDraft) return;
     if (!tplDraft.name.trim()) {
       toast.error('模板名称必填');
@@ -145,33 +177,41 @@ function CouponsAdminContent({
       value = parseDollarsToCents(tplDraft.valueDollars);
     }
 
-    const payload: Omit<CouponTemplate, 'id' | 'issuedCount' | 'createdAt'> = {
-      name: tplDraft.name.trim(),
-      kind: tplDraft.kind,
-      value,
-      thresholdCents: parseDollarsToCents(tplDraft.thresholdDollars),
-      validityDays: parseInt(tplDraft.validityDays, 10) || 30,
-      maxIssueCount: parseInt(tplDraft.maxIssueCount, 10) || 0,
-      active: true
-    };
-
-    if (tplDraft.id) {
-      setTemplates((prev) => prev.map((t) => (t.id === tplDraft.id ? { ...t, ...payload } : t)));
-      toast.success('模板已更新');
-    } else {
-      const newTpl: CouponTemplate = {
-        ...payload,
-        id: `cpn_tpl_${Date.now().toString(36)}`,
-        issuedCount: 0,
-        createdAt: new Date().toISOString()
-      };
-      setTemplates((prev) => [newTpl, ...prev]);
-      MOCK_COUPON_TEMPLATES.unshift(newTpl);
-      appendAudit('coupon.create', `创建优惠券模板「${newTpl.name}」`);
-      bumpAudit();
-      toast.success('模板已创建');
+    try {
+      if (tplDraft.id) {
+        await updateMutation.mutateAsync({
+          id: tplDraft.id,
+          patch: {
+            name_zh: tplDraft.name.trim(),
+            kind: tplDraft.kind,
+            value_cents: value,
+            threshold_cents: parseDollarsToCents(tplDraft.thresholdDollars),
+            validity_days: parseInt(tplDraft.validityDays, 10) || 30,
+            usage_limit: parseInt(tplDraft.maxIssueCount, 10) || 0
+          }
+        });
+        appendAudit('coupon.update', `更新优惠券模板「${tplDraft.name.trim()}」`);
+        bumpAudit();
+        toast.success('模板已更新');
+      } else {
+        const created = await createMutation.mutateAsync({
+          name_zh: tplDraft.name.trim(),
+          kind: tplDraft.kind,
+          value_cents: value,
+          threshold_cents: parseDollarsToCents(tplDraft.thresholdDollars),
+          validity_days: parseInt(tplDraft.validityDays, 10) || 30,
+          usage_limit: parseInt(tplDraft.maxIssueCount, 10) || 0,
+          active: true
+        });
+        appendAudit('coupon.create', `创建优惠券模板「${created.name_zh}」`);
+        bumpAudit();
+        toast.success('模板已创建');
+      }
+      setTplDraft(null);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '保存失败';
+      toast.error(msg);
     }
-    setTplDraft(null);
   };
 
   // ── Revoke instance ─────────────────────────────────────────────────────
@@ -199,17 +239,21 @@ function CouponsAdminContent({
     if (!tpl || !seg) return;
 
     const now = new Date();
-    const expiry = new Date(now.getTime() + tpl.validityDays * 86_400_000);
+    const expiry = new Date(now.getTime() + tpl.validity_days * 86_400_000);
     const preview = Math.min(seg.count, 3);
 
+    // NOTE P5-B3: bulk-issue is still mock-only. Template-level `issued_count`
+    // bump requires the future `mkt_coupon_instances` table + a server-side
+    // increment endpoint (so concurrent issuances stay consistent). For now
+    // we just generate the preview instances in local state + audit log.
     const newInstances: CouponInstance[] = Array.from({ length: preview }).map((_, i) => ({
       id: `cpn_inst_bulk_${Date.now()}_${i}`,
       templateId: tpl.id,
-      templateName: tpl.name,
+      templateName: tpl.name_zh,
       couponCode: generateCouponCode(),
       kind: tpl.kind,
-      value: tpl.value,
-      thresholdCents: tpl.thresholdCents,
+      value: Number(tpl.value_cents),
+      thresholdCents: Number(tpl.threshold_cents),
       status: 'active' as const,
       issuedTo: `会员批量 ${i + 1} [mock]`,
       issuedAt: now.toISOString(),
@@ -219,13 +263,10 @@ function CouponsAdminContent({
     }));
 
     setInstances((prev) => [...newInstances, ...prev]);
-    setTemplates((prev) =>
-      prev.map((t) => (t.id === tpl.id ? { ...t, issuedCount: t.issuedCount + seg.count } : t))
-    );
 
     appendAudit(
       'coupon.bulk_issue',
-      `批量发放 ${seg.count} 张「${tpl.name}」→ 分群「${seg.labelZh}」`
+      `批量发放 ${seg.count} 张「${tpl.name_zh}」→ 分群「${seg.labelZh}」`
     );
     bumpAudit();
     toast.success(`已批量发放 ${seg.count} 张（预览 ${preview} 张）`);
@@ -293,9 +334,12 @@ function CouponsAdminContent({
               </TableRow>
             </TableHeader>
             <TableBody>
-              {filteredTemplates.map((t) => (
+              {filteredTemplates.map((t) => {
+                const thresholdN = Number(t.threshold_cents);
+                const valueN = Number(t.value_cents);
+                return (
                 <TableRow key={t.id}>
-                  <TableCell className="font-medium">{t.name}</TableCell>
+                  <TableCell className="font-medium">{t.name_zh}</TableCell>
                   <TableCell>
                     <Badge variant="outline">{kindLabel(t.kind)}</Badge>
                   </TableCell>
@@ -303,13 +347,13 @@ function CouponsAdminContent({
                     {renderValue(t, locale)}
                   </TableCell>
                   <TableCell className="text-right font-mono tabular-nums">
-                    {t.thresholdCents > 0 ? formatCents(t.thresholdCents, locale) : '—'}
+                    {thresholdN > 0 ? formatCents(thresholdN, locale) : '—'}
                   </TableCell>
-                  <TableCell className="text-right tabular-nums">{t.validityDays} 天</TableCell>
+                  <TableCell className="text-right tabular-nums">{t.validity_days} 天</TableCell>
                   <TableCell className="text-right tabular-nums">
-                    {t.issuedCount}
-                    {t.maxIssueCount > 0 && (
-                      <span className="text-muted-foreground">/{t.maxIssueCount}</span>
+                    {t.issued_count}
+                    {t.usage_limit > 0 && (
+                      <span className="text-muted-foreground">/{t.usage_limit}</span>
                     )}
                   </TableCell>
                   <TableCell>
@@ -325,15 +369,12 @@ function CouponsAdminContent({
                       onClick={() =>
                         setTplDraft({
                           id: t.id,
-                          name: t.name,
+                          name: t.name_zh,
                           kind: t.kind,
-                          valueDollars:
-                            t.kind === 'discount'
-                              ? String(t.value / 100)
-                              : String(t.value / 100),
-                          thresholdDollars: String(t.thresholdCents / 100),
-                          validityDays: String(t.validityDays),
-                          maxIssueCount: String(t.maxIssueCount)
+                          valueDollars: String(valueN / 100),
+                          thresholdDollars: String(thresholdN / 100),
+                          validityDays: String(t.validity_days),
+                          maxIssueCount: String(t.usage_limit)
                         })
                       }
                     >
@@ -341,11 +382,12 @@ function CouponsAdminContent({
                     </Button>
                   </TableCell>
                 </TableRow>
-              ))}
+                );
+              })}
               {filteredTemplates.length === 0 && (
                 <TableRow>
                   <TableCell colSpan={8} className="py-10 text-center text-muted-foreground">
-                    暂无模板
+                    {couponsQuery.isLoading ? '加载中…' : '暂无模板'}
                   </TableCell>
                 </TableRow>
               )}
@@ -361,7 +403,7 @@ function CouponsAdminContent({
               className="flex flex-col gap-2 rounded-md border border-border bg-card p-4"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="font-medium text-foreground">{t.name}</span>
+                <span className="font-medium text-foreground">{t.name_zh}</span>
                 <Badge variant={t.active ? 'success' : 'default'}>
                   {t.active ? '启用' : '停用'}
                 </Badge>
@@ -378,13 +420,13 @@ function CouponsAdminContent({
                 <div>
                   <dt className="uppercase tracking-wide text-muted-foreground">已发</dt>
                   <dd className="tabular-nums">
-                    {t.issuedCount}
-                    {t.maxIssueCount > 0 && `/${t.maxIssueCount}`}
+                    {t.issued_count}
+                    {t.usage_limit > 0 && `/${t.usage_limit}`}
                   </dd>
                 </div>
                 <div>
                   <dt className="uppercase tracking-wide text-muted-foreground">有效期</dt>
-                  <dd className="tabular-nums">{t.validityDays} 天</dd>
+                  <dd className="tabular-nums">{t.validity_days} 天</dd>
                 </div>
               </dl>
             </li>
@@ -574,9 +616,9 @@ function CouponsAdminContent({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {templates.filter((t) => t.active).map((t) => (
+                  {templates.filter((t) => t.active === 1).map((t) => (
                     <SelectItem key={t.id} value={t.id}>
-                      {t.name}
+                      {t.name_zh}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -615,7 +657,7 @@ function CouponsAdminContent({
               return (
                 <p className="rounded-md bg-accent px-3 py-2 text-xs text-foreground-soft">
                   预计发放 <strong>{seg.count.toLocaleString()}</strong> 张 ·{' '}
-                  <strong>{tpl.name}</strong> · {tpl.validityDays} 天有效
+                  <strong>{tpl.name_zh}</strong> · {tpl.validity_days} 天有效
                 </p>
               );
             })()}

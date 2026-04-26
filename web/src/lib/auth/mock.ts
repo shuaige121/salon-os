@@ -1,6 +1,22 @@
 /**
  * Salon OS · Auth mock for C1 foundation.
  *
+ * DEAD CODE — C8-A3 migrated all production consumers to `useSession()`
+ * (backed by `/auth/me` + HttpOnly JWT cookie). The ONLY remaining importer
+ * is `components/settings/role-switcher.tsx`, which calls into this file
+ * exclusively inside a `process.env.NODE_ENV === 'development'` gate so
+ * production builds tree-shake the writes away.
+ *
+ * Kept per the no-premature-delete rule. Remove in a post-C8-A3 cleanup
+ * contract once the dev role-switcher is re-wired to a server-side
+ * `POST /auth/dev-assume-role` endpoint (or dropped entirely).
+ *
+ * WARNING — do NOT add new imports of this file:
+ *   - `document.cookie = salon_os_session=1` clashes with the real JWT
+ *     cookie and triggers the dev redirect death-loop.
+ *   - `localStorage['salon-os.session']` is no longer read by any real
+ *     auth path; writing it is pure noise.
+ *
  * Real JWT + WebAuthn flow lands in Phase 3 (backend C8). Until then, we
  * store a plain session object in `localStorage` and expose a tiny API for
  * login/logout/read. The middleware redirect rule uses the same cookie so

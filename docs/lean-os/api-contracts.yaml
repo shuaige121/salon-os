@@ -1,0 +1,774 @@
+version: 1
+source:
+  - docs/lean-os/01-database.md
+  - docs/lean-os/02-formulas.md
+  - docs/lean-os/03-pages.md
+purpose: >
+  Stable API contract for lean Salon OS. UI may change, but endpoint semantics,
+  permission checks, audit actions, formulas and response shapes should remain
+  compatible unless this file is updated deliberately.
+
+defaults:
+  auth: jwt_cookie
+  content_type: application/json
+  money_unit: cents
+  time_storage: iso_utc
+  timezone_rendering: Asia/Singapore
+  store_scope_header: x-store-id
+  errors:
+    unauthorized: 401
+    forbidden: 403
+    not_found: 404
+    validation_failed: 422
+    conflict: 409
+
+cross_cutting:
+  permission_steps:
+    - read_session_user
+    - check_role
+    - check_store_or_entity_scope
+    - validate_input
+    - write_business_rows
+    - write_audit_log_for_mutations
+    - return_updated_snapshot
+  report_steps:
+    - apply_store_scope_before_aggregation
+    - reject_empty_scope_unless_owner
+    - mask_fields_by_role
+    - include_filters_json_for_exports
+  audit_payload:
+    required_fields:
+      - actor_user_id
+      - actor_role
+      - actor_ip
+      - action
+      - subject_type
+      - subject_id
+      - entity_id
+      - store_id
+      - old_json
+      - new_json
+      - reason
+      - request_id
+      - occurred_at
+
+endpoints:
+  - id: auth_login
+    method: POST
+    path: /api/auth/login
+    public: true
+    permissions: [public]
+    request_fields: [login_name, password, remember_device]
+    response_fields: [user, role, store_access, must_change_password]
+    reads:
+      users: [login_name, password_hash, status, failed_login_count, locked_until]
+      user_roles: [role, scope_type, scope_id]
+      user_store_access: [store_id, access_level]
+    writes:
+      users: [failed_login_count, locked_until, last_login_at]
+      audit_logs: [auth.login_failed, auth.login_success]
+
+  - id: auth_change_password
+    method: POST
+    path: /api/auth/change-password
+    permissions: [owner, area_manager, store_manager, cashier, staff, payroll_admin, accountant]
+    request_fields: [current_password, new_password, confirm_password]
+    response_fields: [ok, password_changed_at]
+    reads:
+      users: [id, password_hash]
+    writes:
+      users: [password_hash, password_changed_at]
+      audit_logs: [auth.password_changed]
+
+  - id: dashboard_read
+    method: GET
+    path: /api/dashboard
+    permissions: [owner, area_manager, store_manager, cashier, staff, payroll_admin, accountant]
+    query_fields: [store_id, date]
+    response_fields:
+      - appointments_today
+      - sales_today_cents
+      - unpaid_orders_count
+      - cash_total_cents
+      - card_balance_changes_cents
+      - staff_on_shift_count
+      - missing_clock_out_alerts
+    reads: [stores, appointments, orders, payments, attendance_days, staff_shifts, payroll_runs]
+
+  - id: appointments_list
+    method: GET
+    path: /api/appointments
+    permissions: [owner, area_manager, store_manager, cashier]
+    staff_scope: own_assigned_appointments
+    query_fields: [store_id, start_at, end_at, staff_id, status]
+    response_fields: [appointments]
+    reads: [appointments, appointment_services, customers, services, staff, staff_shifts, staff_time_blocks]
+
+  - id: appointments_availability
+    method: GET
+    path: /api/appointments/availability
+    permissions: [owner, area_manager, store_manager, cashier]
+    query_fields: [store_id, service_ids, staff_id, start_at, duration_minutes]
+    response_fields: [available_slots, conflicts, warnings]
+    reads: [appointments, appointment_services, staff_shifts, staff_time_blocks, store_opening_hours, store_holidays]
+    formulas: [staff_conflict, service_duration]
+
+  - id: appointments_create
+    method: POST
+    path: /api/appointments
+    permissions: [owner, area_manager, store_manager, cashier]
+    request_fields:
+      - store_id
+      - customer_id
+      - walk_in_name
+      - walk_in_phone
+      - start_at
+      - services
+      - source
+      - notes
+      - override_conflict
+      - override_reason
+    response_fields: [appointment]
+    writes:
+      appointments: [store_id, customer_id, walk_in_name, walk_in_phone, start_at, end_at, status, source, notes]
+      appointment_services: [appointment_id, service_id, staff_id, duration_minutes, price_cents]
+      audit_logs: [appointment.create, appointment.override_conflict]
+    validations:
+      - store_access
+      - service_exists
+      - staff_belongs_to_store_or_cross_store_assignment
+      - conflict_requires_override_reason
+    formulas: [service_duration, staff_conflict]
+
+  - id: appointment_read
+    method: GET
+    path: /api/appointments/:id
+    permissions: [owner, area_manager, store_manager, cashier]
+    staff_scope: own_assigned_appointments
+    response_fields: [appointment, services, customer, audit]
+    reads: [appointments, appointment_services, customers, audit_logs]
+
+  - id: appointment_update
+    method: PATCH
+    path: /api/appointments/:id
+    permissions: [owner, area_manager, store_manager, cashier]
+    request_fields: [start_at, services, notes, override_conflict, override_reason]
+    response_fields: [appointment]
+    writes:
+      appointments: [start_at, end_at, notes]
+      appointment_services: [service_id, staff_id, duration_minutes, price_cents, status]
+      audit_logs: [appointment.update, appointment.override_conflict]
+    validations: [not_completed, not_cancelled, conflict_requires_override_reason]
+    formulas: [service_duration, staff_conflict]
+
+  - id: appointment_status
+    method: PATCH
+    path: /api/appointments/:id/status
+    permissions: [owner, area_manager, store_manager, cashier]
+    request_fields: [status, reason]
+    response_fields: [appointment]
+    writes:
+      appointments: [status, confirmed_at, checked_in_at, cancelled_at, cancelled_by, cancel_reason]
+      audit_logs: [appointment.update, appointment.cancel, appointment.check_in]
+    validations:
+      - valid_status_transition
+      - cancel_requires_reason
+
+  - id: orders_list
+    method: GET
+    path: /api/orders
+    permissions: [owner, area_manager, store_manager, cashier, accountant]
+    query_fields: [store_id, date_from, date_to, status, payment_method_id, customer_id]
+    response_fields: [orders]
+    reads: [orders, payments, customers, stores]
+
+  - id: order_create
+    method: POST
+    path: /api/orders
+    permissions: [owner, area_manager, store_manager, cashier]
+    request_fields: [store_id, customer_id, appointment_id, items, discounts, notes]
+    response_fields: [order]
+    writes:
+      orders: [store_id, customer_id, appointment_id, business_date, subtotal_cents, total_cents, status]
+      order_items: [order_id, item_type, service_id, product_id, staff_id, quantity, unit_price_cents, discount_cents, net_cents, gst_cents]
+      commission_entries: [order_id, order_item_id, staff_id, base_amount_cents, commission_cents, status]
+      audit_logs: [order.create]
+    validations:
+      - store_access
+      - customer_exists_if_present
+      - appointment_same_store_if_present
+      - item_exists
+      - staff_required_for_service_if_configured
+      - no_negative_total
+    formulas: [order_item_total, order_header_total, gst, commission]
+
+  - id: order_update
+    method: PATCH
+    path: /api/orders/:id
+    permissions: [owner, area_manager, store_manager, cashier]
+    request_fields: [items, discounts, notes]
+    response_fields: [order]
+    writes:
+      orders: [subtotal_cents, item_discount_cents, order_discount_cents, gst_cents, total_cents]
+      order_items: [quantity, unit_price_cents, discount_cents, net_cents, gst_cents, status]
+      commission_entries: [base_amount_cents, commission_cents, status]
+      audit_logs: [order.update]
+    validations: [order_is_open, no_locked_payroll_commission]
+    formulas: [order_item_total, order_header_total, gst, commission]
+
+  - id: order_read
+    method: GET
+    path: /api/orders/:id
+    permissions: [owner, area_manager, store_manager, cashier, accountant]
+    staff_scope: own_commission_lines
+    response_fields: [order, items, payments, payment_settlement_items, card_transactions, customer_value_lots, customer_value_movements, commission_entries, audit]
+    reads: [orders, order_items, payments, payment_settlement_items, card_transactions, customer_value_lots, customer_value_movements, commission_entries, audit_logs]
+
+  - id: order_add_payment
+    method: POST
+    path: /api/orders/:id/payments
+    permissions: [owner, area_manager, store_manager, cashier]
+    request_fields: [payment_method_id, card_id, amount_cents, reference_no]
+    response_fields: [order, payment]
+    writes:
+      payments: [order_id, store_id, payment_method_id, card_id, amount_cents, reference_no, paid_at, status]
+      payment_settlement_items: [payment_id, payment_method_id, gross_cents, fee_bps, fee_cents, net_settlement_cents, expected_settlement_at, status]
+      card_transactions: [card_id, customer_id, store_id, order_id, payment_id, txn_type, amount_cents, balance_after_cents]
+      customer_value_movements: [lot_id, movement_type, order_id, face_value_cents, net_basis_cents, units, balance_face_after_cents, balance_net_after_cents, units_after]
+      orders: [paid_cents, balance_due_cents]
+      audit_logs: [payment.create, card.spend]
+    validations:
+      - order_not_voided
+      - amount_positive
+      - card_balance_sufficient_if_card_payment
+      - payment_not_more_than_balance_unless_allowed
+    formulas: [card_balance, order_header_total, payment_settlement, value_lot_allocation]
+
+  - id: order_close
+    method: POST
+    path: /api/orders/:id/close
+    permissions: [owner, area_manager, store_manager, cashier]
+    request_fields: []
+    response_fields: [order]
+    writes:
+      orders: [status, closed_at]
+      appointments: [status, completed_order_id]
+      customer_value_lots: [card_id, source_order_id, source_order_item_id, source_payment_id, source_lot_id, lot_type, face_value_cents, gross_paid_cents, net_received_cents, payment_fee_cents, total_units, remaining_face_value_cents, remaining_net_basis_cents, remaining_units, gst_treatment, refund_basis]
+      customer_value_movements: [lot_id, movement_type, order_id, order_item_id, face_value_cents, net_basis_cents, units]
+      commission_entries: [status]
+      audit_logs: [order.close]
+    validations:
+      - fully_paid_or_allow_unpaid_close
+      - order_has_items
+    formulas: [commission_payrollable, value_lot_issue_or_conversion]
+
+  - id: order_refund
+    method: POST
+    path: /api/orders/:id/refund
+    permissions: [owner, area_manager, store_manager, accountant]
+    request_fields: [payment_id, amount_cents, reason]
+    response_fields: [refund, order]
+    writes:
+      refunds: [order_id, payment_id, store_id, amount_cents, reason, status]
+      card_transactions: [card_id, txn_type, amount_cents, balance_after_cents]
+      customer_value_movements: [lot_id, movement_type, refund_id, face_value_cents, net_basis_cents, units, reason]
+      commission_entries: [status, commission_cents, calc_json]
+      audit_logs: [order.refund]
+    validations:
+      - reason_required
+      - amount_not_more_than_paid
+      - threshold_approval_if_needed
+    formulas: [card_balance, commission, value_lot_refund_basis]
+
+  - id: order_void
+    method: POST
+    path: /api/orders/:id/void
+    permissions: [owner, area_manager, store_manager]
+    request_fields: [reason]
+    response_fields: [order]
+    writes:
+      orders: [status, voided_at, voided_by, void_reason]
+      payments: [status, voided_at, void_reason]
+      payment_settlement_items: [status]
+      customer_value_movements: [lot_id, movement_type, order_id, face_value_cents, net_basis_cents, units, reason]
+      commission_entries: [status]
+      audit_logs: [order.void, payment.void]
+    validations: [reason_required, not_locked_by_payroll]
+
+  - id: customers_list
+    method: GET
+    path: /api/customers
+    permissions: [owner, area_manager, store_manager, cashier]
+    query_fields: [q, phone_e164, store_id, status]
+    response_fields: [customers]
+    reads: [customers, member_cards, orders]
+
+  - id: customers_create
+    method: POST
+    path: /api/customers
+    permissions: [owner, area_manager, store_manager, cashier]
+    request_fields: [display_name, phone_e164, email, birthday, home_store_id, marketing_consent, notes]
+    response_fields: [customer]
+    writes:
+      customers: [display_name, phone_e164, email, birthday, home_store_id, marketing_consent, notes]
+      audit_logs: [customer.create]
+    validations: [phone_or_name_required, home_store_access]
+
+  - id: customer_read
+    method: GET
+    path: /api/customers/:id
+    permissions: [owner, area_manager, store_manager, cashier]
+    response_fields: [customer, notes, appointments, orders, cards, card_transactions]
+    reads: [customers, customer_notes, appointments, orders, member_cards, card_transactions]
+
+  - id: customer_update
+    method: PATCH
+    path: /api/customers/:id
+    permissions: [owner, area_manager, store_manager, cashier]
+    request_fields: [display_name, phone_e164, email, birthday, preferred_language, marketing_consent, notes]
+    response_fields: [customer]
+    writes:
+      customers: [display_name, phone_e164, email, birthday, preferred_language, marketing_consent, notes]
+      audit_logs: [customer.update_sensitive]
+
+  - id: card_adjust
+    method: POST
+    path: /api/cards/:id/adjust
+    permissions: [owner, area_manager, store_manager, accountant]
+    request_fields: [amount_cents, bonus_amount_cents, reason]
+    response_fields: [card, transaction]
+    writes:
+      member_cards: [balance_cents, bonus_balance_cents]
+      card_transactions: [card_id, txn_type, amount_cents, bonus_amount_cents, balance_after_cents, reason]
+      audit_logs: [card.adjust]
+    validations: [reason_required, no_negative_balance_unless_allowed, threshold_approval_if_needed]
+    formulas: [card_balance]
+
+  - id: staff_list
+    method: GET
+    path: /api/staff
+    permissions: [owner, area_manager, store_manager, payroll_admin, accountant]
+    query_fields: [store_id, status, pass_type, q]
+    response_fields: [staff]
+    reads: [staff, staff_store_assignments, staff_work_passes, staff_employment_terms]
+    masks:
+      store_manager: [basic_salary_cents, bank_account_last4]
+
+  - id: staff_create
+    method: POST
+    path: /api/staff
+    permissions: [owner, area_manager, payroll_admin]
+    request_fields: [staff_no, preferred_name, legal_name, nationality, residency_status, phone_e164, primary_store_id, joined_at]
+    response_fields: [staff]
+    writes:
+      staff: [staff_no, preferred_name, legal_name, nationality, residency_status, phone_e164, primary_store_id, status, joined_at]
+      staff_store_assignments: [staff_id, store_id, is_primary, effective_from]
+      audit_logs: [staff.create]
+
+  - id: staff_read
+    method: GET
+    path: /api/staff/:id
+    permissions: [owner, area_manager, payroll_admin, accountant]
+    store_manager: limited_non_payroll_fields
+    staff_scope: own_limited_profile
+    response_fields: [staff, employment_terms, work_passes, store_assignments, attendance, commission, payroll_history, audit]
+    reads: [staff, staff_employment_terms, staff_work_passes, staff_store_assignments, attendance_days, commission_entries, payroll_items, audit_logs]
+
+  - id: staff_update
+    method: PATCH
+    path: /api/staff/:id
+    permissions: [owner, area_manager, payroll_admin]
+    store_manager: limited_non_payroll_fields
+    request_fields: [preferred_name, phone_e164, email, status, notes]
+    response_fields: [staff]
+    writes:
+      staff: [preferred_name, phone_e164, email, status, notes]
+      audit_logs: [staff.update_sensitive]
+
+  - id: staff_add_terms
+    method: POST
+    path: /api/staff/:id/terms
+    permissions: [owner, payroll_admin]
+    request_fields: [entity_id, employment_type, pay_type, basic_salary_cents, hourly_rate_cents, ot_multiplier_bps, cpf_status, pr_start_date, effective_from]
+    response_fields: [employment_term]
+    writes:
+      staff_employment_terms: [staff_id, entity_id, employment_type, pay_type, basic_salary_cents, hourly_rate_cents, ot_multiplier_bps, cpf_status, pr_start_date, effective_from]
+      audit_logs: [employment_terms.create]
+
+  - id: staff_add_work_pass
+    method: POST
+    path: /api/staff/:id/work-passes
+    permissions: [owner, payroll_admin]
+    request_fields: [pass_type, pass_no_last4, sector, source_country_group, levy_type, levy_skill_tier, issued_at, expires_at, fixed_monthly_salary_cents]
+    response_fields: [work_pass]
+    writes:
+      staff_work_passes: [staff_id, pass_type, pass_no_last4, sector, source_country_group, levy_type, levy_skill_tier, issued_at, expires_at, fixed_monthly_salary_cents]
+      audit_logs: [work_pass.create]
+
+  - id: attendance_list
+    method: GET
+    path: /api/attendance
+    permissions: [owner, area_manager, store_manager, payroll_admin]
+    staff_scope: own_attendance
+    query_fields: [store_id, date_from, date_to, staff_id, status]
+    response_fields: [attendance_days]
+    reads: [attendance_logs, attendance_days, staff_shifts, leave_requests]
+
+  - id: mobile_clock
+    method: POST
+    path: /api/mobile/clock
+    permissions: [staff, cashier, store_manager, area_manager, owner]
+    own_account_only: true
+    request_fields: [store_id, event_type, event_at, device_id, lat, lng, photo_key]
+    response_fields: [attendance_log, attendance_day]
+    writes:
+      attendance_logs: [staff_id, store_id, event_type, event_at, source, device_id, lat, lng, photo_key]
+      attendance_days: [first_clock_in_at, last_clock_out_at, worked_minutes, status, calc_json]
+      audit_logs: [attendance.clock]
+    validations: [assigned_to_store, valid_event_sequence]
+    formulas: [attendance_daily_minutes]
+
+  - id: attendance_fix
+    method: POST
+    path: /api/attendance/fix
+    permissions: [owner, area_manager, store_manager, payroll_admin]
+    request_fields: [staff_id, store_id, work_date, fix_type, event_at, reason]
+    response_fields: [attendance_day]
+    writes:
+      attendance_logs: [voided_at, voided_by, void_reason]
+      attendance_days: [worked_minutes, late_minutes, early_leave_minutes, ot_minutes, status, calc_json]
+      audit_logs: [attendance.fix]
+    validations: [reason_required, not_locked_by_payroll]
+    formulas: [attendance_daily_minutes]
+
+  - id: attendance_approve
+    method: POST
+    path: /api/attendance/approve
+    permissions: [owner, area_manager, store_manager, payroll_admin]
+    request_fields: [attendance_day_id, approve_type, minutes, reason]
+    response_fields: [attendance_day]
+    writes:
+      attendance_days: [ot_minutes, unpaid_minutes, status, calc_json]
+      leave_requests: [status, approved_by, approved_at]
+      audit_logs: [attendance.approve_ot, leave.approve]
+    validations: [not_locked_by_payroll]
+
+  - id: commission_list
+    method: GET
+    path: /api/commission
+    permissions: [owner, area_manager, payroll_admin]
+    staff_scope: own_commission
+    query_fields: [store_id, staff_id, period_start, period_end, status]
+    response_fields: [commission_entries]
+    reads: [commission_entries, commission_rules, orders, order_items]
+
+  - id: commission_recalculate
+    method: POST
+    path: /api/commission/recalculate
+    permissions: [owner, area_manager, payroll_admin]
+    request_fields: [store_id, period_start, period_end, staff_id]
+    response_fields: [commission_entries]
+    writes:
+      commission_entries: [base_amount_cents, rate_bps, commission_cents, status, calc_json]
+      audit_logs: [commission.recalculate]
+    validations: [period_not_locked_by_payroll]
+    formulas: [commission]
+
+  - id: commission_approve
+    method: POST
+    path: /api/commission/approve
+    permissions: [owner, area_manager, payroll_admin]
+    request_fields: [entry_ids]
+    response_fields: [commission_entries]
+    writes:
+      commission_entries: [status]
+      audit_logs: [commission.approve]
+    validations: [period_not_locked_by_payroll]
+
+  - id: payroll_runs_list
+    method: GET
+    path: /api/payroll/runs
+    permissions: [owner, payroll_admin, accountant]
+    query_fields: [entity_id, store_id, period_start, period_end, status]
+    response_fields: [payroll_runs]
+    reads: [payroll_runs, payroll_items]
+
+  - id: payroll_run_create
+    method: POST
+    path: /api/payroll/runs
+    permissions: [owner, payroll_admin]
+    request_fields: [entity_id, store_id, period_start, period_end]
+    response_fields: [payroll_run]
+    writes:
+      payroll_runs: [entity_id, store_id, period_start, period_end, status, rule_version_ids_json]
+      payroll_items: [payroll_run_id, staff_id, basic_pay_cents, commission_cents, gross_pay_cents, net_pay_cents, company_cost_cents, quota_generated_units_bps, quota_consumed_units_bps, quota_credit_cents, quota_consumption_cost_cents, actual_staff_cost_cents, boss_cost_snapshot_json]
+      cpf_calculations: [payroll_item_id, staff_id, rule_version_id, total_cpf_cents, employee_cpf_cents, employer_cpf_cents]
+      sdl_calculations: [payroll_item_id, staff_id, rule_version_id, wage_cents, payable_sdl_cents]
+      levy_calculations: [payroll_item_id, staff_id, rule_version_id, pass_type, payable_levy_cents]
+      audit_logs: [payroll.create_run]
+    validations: [period_not_duplicate, attendance_complete_or_approved]
+    formulas: [payroll_gross_net, cpf, sdl, foreign_worker_levy, actual_staff_cost]
+
+  - id: payroll_run_read
+    method: GET
+    path: /api/payroll/runs/:id
+    permissions: [owner, payroll_admin, accountant]
+    staff_scope: own_paid_payslip_only
+    response_fields: [payroll_run, payroll_items, adjustments, cpf_calculations, sdl_calculations, levy_calculations, audit]
+    reads: [payroll_runs, payroll_items, payroll_adjustments, cpf_calculations, sdl_calculations, levy_calculations, audit_logs]
+
+  - id: payroll_run_recalculate
+    method: POST
+    path: /api/payroll/runs/:id/recalculate
+    permissions: [owner, payroll_admin]
+    request_fields: []
+    response_fields: [payroll_run]
+    writes:
+      payroll_items: [basic_pay_cents, ot_pay_cents, commission_cents, gross_pay_cents, net_pay_cents, company_cost_cents, quota_credit_cents, quota_consumption_cost_cents, actual_staff_cost_cents, boss_cost_snapshot_json]
+      cpf_calculations: [total_cpf_cents, employee_cpf_cents, employer_cpf_cents]
+      sdl_calculations: [payable_sdl_cents]
+      levy_calculations: [payable_levy_cents]
+      audit_logs: [payroll.recalculate]
+    validations: [run_is_draft]
+    formulas: [payroll_gross_net, cpf, sdl, foreign_worker_levy, actual_staff_cost]
+
+  - id: payroll_adjustment_create
+    method: POST
+    path: /api/payroll/runs/:id/adjustments
+    permissions: [owner, payroll_admin]
+    request_fields: [staff_id, adjustment_type, amount_cents, cpf_applicable, sdl_applicable, reason]
+    response_fields: [adjustment]
+    writes:
+      payroll_adjustments: [staff_id, payroll_run_id, adjustment_type, amount_cents, cpf_applicable, sdl_applicable, reason, status]
+      audit_logs: [payroll.adjust]
+    validations: [reason_required, run_is_draft]
+
+  - id: payroll_approve
+    method: POST
+    path: /api/payroll/runs/:id/approve
+    permissions: [owner]
+    request_fields: []
+    response_fields: [payroll_run]
+    writes:
+      payroll_runs: [status, approved_by, approved_at]
+      audit_logs: [payroll.approve]
+    validations: [run_is_draft, no_validation_warnings]
+
+  - id: payroll_lock
+    method: POST
+    path: /api/payroll/runs/:id/lock
+    permissions: [owner]
+    request_fields: []
+    response_fields: [payroll_run]
+    writes:
+      payroll_runs: [status, locked_at]
+      attendance_days: [locked_by_payroll_run_id]
+      commission_entries: [payroll_run_id, status]
+      audit_logs: [payroll.lock]
+    validations: [run_is_approved]
+
+  - id: payroll_mark_paid
+    method: POST
+    path: /api/payroll/runs/:id/mark-paid
+    permissions: [owner, payroll_admin]
+    request_fields: [paid_at]
+    response_fields: [payroll_run]
+    writes:
+      payroll_runs: [status, paid_at]
+      payroll_items: [status]
+      audit_logs: [payroll.mark_paid]
+    validations: [run_is_locked]
+
+  - id: reports_daily
+    method: GET
+    path: /api/reports/daily
+    permissions: [owner, area_manager, store_manager, accountant]
+    query_fields: [store_id, date]
+    response_fields: [sales_by_store, payments, settlement, unpaid_bills, refunds, card_topups, value_lots, appointments, staff_clock_summary]
+    reads: [orders, order_items, payments, payment_settlement_items, refunds, card_transactions, customer_value_lots, customer_value_movements, appointments, attendance_days]
+    formulas: [daily_store_revenue, payment_settlement, value_lot_reconciliation]
+
+  - id: reports_revenue
+    method: GET
+    path: /api/reports/revenue
+    permissions: [owner, area_manager, store_manager, accountant]
+    query_fields: [store_id, date_from, date_to, group_by]
+    response_fields: [rows, totals]
+    reads: [orders, order_items, payments, payment_settlement_items, customer_value_lots, customer_value_movements, services, products, staff]
+    formulas: [daily_store_revenue, staff_revenue, payment_settlement, value_lot_reconciliation]
+
+  - id: reports_payroll
+    method: GET
+    path: /api/reports/payroll
+    permissions: [owner, payroll_admin, accountant]
+    query_fields: [entity_id, store_id, period_start, period_end, staff_id]
+    response_fields: [rows, totals]
+    reads: [payroll_runs, payroll_items, cpf_calculations, sdl_calculations, levy_calculations, commission_entries]
+    formulas: [payroll_cost, actual_staff_cost]
+
+  - id: audit_list
+    method: GET
+    path: /api/audit
+    permissions: [owner, accountant]
+    payroll_admin_scope: payroll_subjects_only
+    query_fields: [actor_user_id, action, subject_type, subject_id, store_id, date_from, date_to]
+    response_fields: [audit_logs]
+    reads: [audit_logs]
+
+  - id: settings_stores_list
+    method: GET
+    path: /api/settings/stores
+    permissions: [owner, area_manager, accountant]
+    response_fields: [entities, stores, opening_hours, holidays]
+    reads: [entities, stores, store_opening_hours, store_holidays]
+
+  - id: settings_store_create
+    method: POST
+    path: /api/settings/stores
+    permissions: [owner]
+    request_fields: [entity_id, display_name, address_line1, postal_code, phone_e164, opened_at]
+    response_fields: [store]
+    writes:
+      stores: [entity_id, display_name, address_line1, postal_code, phone_e164, opened_at, status]
+      audit_logs: [settings.change]
+
+  - id: settings_store_update
+    method: PATCH
+    path: /api/settings/stores/:id
+    permissions: [owner]
+    request_fields: [entity_id, display_name, address_line1, postal_code, phone_e164, status]
+    response_fields: [store]
+    writes:
+      stores: [entity_id, display_name, address_line1, postal_code, phone_e164, status]
+      audit_logs: [settings.change]
+
+  - id: users_list
+    method: GET
+    path: /api/users
+    permissions: [owner]
+    response_fields: [users]
+    reads: [users, user_roles, user_store_access]
+
+  - id: users_create
+    method: POST
+    path: /api/users
+    permissions: [owner]
+    request_fields: [login_name, display_name, phone_e164, email, roles, store_access]
+    response_fields: [user]
+    writes:
+      users: [login_name, display_name, phone_e164, email, password_hash, status]
+      user_roles: [user_id, role, scope_type, scope_id]
+      user_store_access: [user_id, store_id, access_level]
+      audit_logs: [auth.role_changed]
+
+  - id: user_update
+    method: PATCH
+    path: /api/users/:id
+    permissions: [owner]
+    request_fields: [display_name, phone_e164, email, status, roles, store_access]
+    response_fields: [user]
+    writes:
+      users: [display_name, phone_e164, email, status]
+      user_roles: [role, scope_type, scope_id]
+      user_store_access: [store_id, access_level]
+      audit_logs: [auth.role_changed]
+
+  - id: user_reset_password
+    method: POST
+    path: /api/users/:id/reset-password
+    permissions: [owner]
+    request_fields: []
+    response_fields: [ok, temporary_password_notice]
+    writes:
+      users: [password_hash, password_changed_at]
+      audit_logs: [auth.password_reset]
+
+  - id: catalog_list
+    method: GET
+    path: /api/catalog
+    permissions: [owner, area_manager, store_manager, cashier]
+    response_fields: [service_categories, services, products]
+    reads: [service_categories, services, products]
+
+  - id: catalog_service_create
+    method: POST
+    path: /api/catalog/services
+    permissions: [owner, area_manager]
+    request_fields: [category_id, code, name, duration_minutes, base_price_cents, gst_mode, commission_eligible]
+    response_fields: [service]
+    writes:
+      services: [category_id, code, name, duration_minutes, base_price_cents, gst_mode, commission_eligible]
+      audit_logs: [settings.change]
+
+  - id: catalog_product_create
+    method: POST
+    path: /api/catalog/products
+    permissions: [owner, area_manager]
+    request_fields: [category_id, sku, name, base_price_cents, cost_cents, gst_mode, commission_eligible, track_stock]
+    response_fields: [product]
+    writes:
+      products: [category_id, sku, name, base_price_cents, cost_cents, gst_mode, commission_eligible, track_stock]
+      audit_logs: [settings.change]
+
+  - id: commission_rules_list
+    method: GET
+    path: /api/settings/commission-rules
+    permissions: [owner, payroll_admin, accountant]
+    response_fields: [commission_rules]
+    reads: [commission_rules]
+
+  - id: commission_rule_create
+    method: POST
+    path: /api/settings/commission-rules
+    permissions: [owner, payroll_admin]
+    request_fields: [name, scope_type, scope_id, item_type, service_id, product_id, rule_type, rate_bps, fixed_amount_cents, effective_from, effective_to]
+    response_fields: [commission_rule]
+    writes:
+      commission_rules: [name, scope_type, scope_id, item_type, service_id, product_id, rule_type, rate_bps, fixed_amount_cents, effective_from, effective_to]
+      audit_logs: [commission.rule_change]
+
+  - id: payroll_rules_list
+    method: GET
+    path: /api/settings/payroll-rules
+    permissions: [owner, payroll_admin, accountant]
+    response_fields: [payroll_rule_versions, settings]
+    reads: [payroll_rule_versions, settings]
+
+  - id: payroll_rule_create
+    method: POST
+    path: /api/settings/payroll-rules
+    permissions: [owner, payroll_admin]
+    request_fields: [country, rule_type, name, version, effective_from, effective_to, source_url, rules_json]
+    response_fields: [payroll_rule_version]
+    writes:
+      payroll_rule_versions: [country, rule_type, name, version, effective_from, effective_to, source_url, rules_json]
+      audit_logs: [settings.change]
+
+  - id: payment_methods_list
+    method: GET
+    path: /api/settings/payment-methods
+    permissions: [owner, accountant]
+    response_fields: [payment_methods]
+    reads: [payment_methods]
+
+  - id: payment_method_create
+    method: POST
+    path: /api/settings/payment-methods
+    permissions: [owner, accountant]
+    request_fields: [name, method_type, settlement_entity_id, fee_bps, is_card_deduction, sort_order]
+    response_fields: [payment_method]
+    writes:
+      payment_methods: [name, method_type, settlement_entity_id, fee_bps, is_card_deduction, sort_order]
+      audit_logs: [settings.change]
+
+export_endpoints:
+  - GET /api/orders/export
+  - GET /api/staff/export
+  - GET /api/attendance/export
+  - GET /api/commission/export
+  - GET /api/payroll/runs/:id/export-bank
+  - GET /api/payroll/runs/:id/export-cpf-sdl
+  - GET /api/reports/daily/export
+  - GET /api/reports/revenue/export
+  - GET /api/reports/payroll/export
+  - GET /api/audit/export

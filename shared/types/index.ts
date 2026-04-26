@@ -81,4 +81,15 @@ export interface Session {
   /** All entity ids the user can see (finance sees 10; manager sees 1). */
   entityIds: string[];
   lang: Locale;
+  /**
+   * P5-A2 · Display name of the authenticated user (sys_users.display_name
+   * fallback to login_name when missing). Populated from `/auth/me` response
+   * by `queryCurrentSession()` in the client and from the forwarded
+   * `x-user-name` header by `getServerSession()` on the server. Optional for
+   * backward-compat with any pre-P5-A2 callers that still shape a Session
+   * literal without a name — downstream UI should treat missing as "unknown
+   * user" and either render login_name or an empty placeholder rather than
+   * fabricating a default (never "Joe").
+   */
+  name?: string;
 }

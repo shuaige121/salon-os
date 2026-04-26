@@ -10,7 +10,8 @@
 
 | 看什么 | 去哪 |
 |---|---|
-| 📋 全盘计划 · 单一真相源 | [`docs/MASTER-PLAN.md`](./docs/MASTER-PLAN.md) |
+| 📌 新版精简规格 · 当前单一真相源 | [`docs/lean-os/README.md`](./docs/lean-os/README.md) |
+| 📋 旧全盘计划 · 仅作历史参考 | [`docs/MASTER-PLAN.md`](./docs/MASTER-PLAN.md) |
 | 📊 当前进度 | [`docs/PROGRESS.md`](./docs/PROGRESS.md) |
 | 📝 合同 (Agent 任务包) | [`contracts/`](./contracts/) |
 | ⚙️ Backend API | [`api/`](./api/) |
@@ -34,6 +35,14 @@
 - **API**: `api.salon-os.leonardchow.work`
 - **Web**: `salon-os.leonardchow.work`
 - 所有资源在 Joe 的 Cloudflare account `f41aba71244aebf80643767410bb1dfc`
+
+## Current Product Direction
+
+Build the internal multi-store operating system directly: appointments, POS,
+member cards, staff, attendance, commission, payroll, CPF/SDL/levy, audit and
+reports. Do not expand this into a generic external SaaS platform.
+
+The active spec is [`docs/lean-os/`](./docs/lean-os/).
 
 ## Work Model
 

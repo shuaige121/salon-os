@@ -6,6 +6,7 @@
  */
 
 import type { Role } from '@salon-os/shared';
+import { can } from './permissions';
 
 /** Format BIGINT cents into `$X,XXX.YY` (SGD default). */
 export function formatMoneyCents(
@@ -70,7 +71,10 @@ export function formatDateTime(iso: string | null | undefined, locale = 'en-SG')
 /** RBAC mask for mobile per MASTER-PLAN §4 (staff see last-4 only). */
 export function maskMobile(mobile: string, role: Role): string {
   if (!mobile) return '—';
-  if (role === 'boss' || role === 'finance' || role === 'manager') return mobile;
+  // C8-C: delegated to the canonical PERMISSIONS map. `member.view_full_mobile`
+  // grants unmasked visibility to boss / finance / manager; staff + customer
+  // fall through to the last-4 mask below.
+  if (can(role, 'member.view_full_mobile')) return mobile;
   // staff / customer — mask to last 4
   const digits = mobile.replace(/\D/g, '');
   const last4 = digits.slice(-4).padStart(4, '*');
@@ -79,12 +83,14 @@ export function maskMobile(mobile: string, role: Role): string {
 
 /** Can this role see the member's full historical consumption? */
 export function canSeeConsumptionHistory(role: Role): boolean {
-  return role === 'boss' || role === 'finance' || role === 'manager';
+  // C8-C: thin wrapper over PERMISSIONS['member.view_consumption_history'].
+  return can(role, 'member.view_consumption_history');
 }
 
 /** Can this role see LTV / cross-store data? */
 export function canSeeLTV(role: Role): boolean {
-  return role === 'boss' || role === 'finance';
+  // C8-C: thin wrapper over PERMISSIONS['member.view_ltv'].
+  return can(role, 'member.view_ltv');
 }
 
 /** Seed a warm background tone from a string (avatar fallback). */

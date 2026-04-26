@@ -1,22 +1,19 @@
 'use client';
 
-import { useEffect, useState } from 'react';
 import type { Role } from '@salon-os/shared';
-import { getSession, DEFAULT_SESSION } from '@/lib/auth/mock';
+import { useSession, DEFAULT_SESSION } from '@/hooks/use-session';
 
 /**
- * Client-side role hook. Hydrates from localStorage after mount so the first
- * render (SSR → client) is identical. Default is whatever the mock session
- * seeded (boss), which keeps the demo path green when cookies are present but
- * no localStorage record exists.
+ * Client-side role hook. C8-A3: now driven by `useSession()` (GET /auth/me
+ * over the HttpOnly cookie). During `isLoading` or on a 401, we fall back to
+ * `DEFAULT_SESSION.role` so SSR-rendered markup matches the first client
+ * render — middleware has already gated the route, so by the time this hook
+ * resolves with a real role the UI just refines its RBAC branching.
+ *
+ * Consumers wanting the strict "no fallback" semantic should call
+ * `useSession()` directly and branch on `session === null`.
  */
 export function useRole(): Role {
-  const [role, setRole] = useState<Role>(DEFAULT_SESSION.role);
-
-  useEffect(() => {
-    const s = getSession();
-    if (s?.role) setRole(s.role);
-  }, []);
-
-  return role;
+  const { session } = useSession();
+  return session?.role ?? DEFAULT_SESSION.role;
 }

@@ -2,18 +2,16 @@
  * C13 · /admin/gifts/new — RSC shell.
  *
  * RBAC guard: requireAnyOf(['coupon.create','gift.create'])
- * Inline guard here since this is a standalone creation page.
+ *
+ * C8-C (2026-04-24): `inferRole() => 'boss'` stub removed. Role now comes
+ * from the middleware-injected `x-user-role` header (verified JWT).
+ * Permission helper migrated from fixtures/admin/permissions-mock.ts to the
+ * real `@/lib/permissions` module.
  */
-import { cookies } from 'next/headers';
 import { AccessDenied } from '@/components/admin/access-denied';
-import { requireAnyOf } from '@/lib/fixtures/admin/permissions-mock';
+import { requireAnyOf } from '@/lib/permissions';
+import { getServerRole } from '@/lib/auth/server-session';
 import { NewGiftClient } from './new-gift-client';
-import type { Role } from '@salon-os/shared';
-
-function inferRole(): Role {
-  // Demo default: boss. Replace with C8 JWT decode in production.
-  return 'boss';
-}
 
 export default async function NewGiftPage({
   params
@@ -21,9 +19,7 @@ export default async function NewGiftPage({
   params: Promise<{ locale: string }>;
 }) {
   const { locale } = await params;
-  // Consume cookies to satisfy Next.js static analysis (even if unused in demo)
-  await cookies();
-  const role = inferRole();
+  const role = await getServerRole();
 
   if (!requireAnyOf(['coupon.create', 'gift.create'], role)) {
     return <AccessDenied />;

@@ -1,7 +1,13 @@
 import type { Env } from "../types";
 import type { AnyRow } from "./types";
 
-const CHUNK = 50;
+const CHUNK = 10;
+// NOTE: reduced from 50 to 10 during first-deploy drain (2026-04-24) —
+// 50-row batches were hitting D1 CPU limits for txn_orders specifically
+// (large row size + 9 indexes + FK cascades). 10-row batches still within
+// D1 request budget with margin. Revisit post-launch once all indexes and
+// load patterns are measured. Safe to raise back to 50 once ingest is not
+// the critical path (nightly top-ups are tiny compared to historical drain).
 
 function toInt(v: unknown): number | null {
   if (v === null || v === undefined || v === "") return null;

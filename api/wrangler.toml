@@ -11,6 +11,16 @@ routes = [
 [vars]
 APP_ENV = "production"
 PUBLIC_BASE_URL = "https://salonosg.com"
+# Domain attribute for the auth session cookie.
+# Set to ".salonosg.com" in production so the cookie is shared across
+# api.salonosg.com + salonosg.com + www.salonosg.com.
+# Leave UNSET (do not define) in local dev / preview — the browser will
+# default to the issuing host (localhost, *.workers.dev), which is correct.
+AUTH_COOKIE_DOMAIN = ".salonosg.com"
+# MRRJ live sync is wired but intentionally off by default. Enable only after
+# `MRRJ_MOBILE`, `MRRJ_PASSWORD` and dry-run counts are verified.
+MRRJ_SYNC_ENABLED = "0"
+MRRJ_SYNC_MAX_RECORDS = "1000"
 
 [[kv_namespaces]]
 binding = "TOKENS"
@@ -36,3 +46,8 @@ bucket_name = "salon-os-receipts"
 binding = "DB"
 database_name = "sg"
 database_id = "b1347651-1aa9-433d-9603-031b7f4f351e"
+
+# CF0 follow-up (O1): fires the exported `scheduled` handler at 18:00 UTC
+# daily (= 02:00 SGT) to auto-resume any paused ingest jobs.
+[triggers]
+crons = ["0 18 * * *"]

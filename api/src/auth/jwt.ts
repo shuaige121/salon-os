@@ -7,6 +7,26 @@ export type JwtPayload = {
   role: string;
   name: string;
   login_name: string;
+  /**
+   * C8-B scope extension — primary store assignment of the user.
+   * `null` when the user has global (boss/finance) roles with no single
+   * store, or for customer-class tokens. `string` for managers / staff.
+   */
+  storeId: string | null;
+  /**
+   * All entity ids the user may read. Finance sees ~10, manager sees 1.
+   * Empty array for roles with no entity-scoped data (e.g. customer).
+   */
+  entityIds: string[];
+  /**
+   * C8-D — token purpose marker. When `'password-change'` the JWT is a
+   * short-lived (5 min) temporary session issued after a successful
+   * first-login password verify but BEFORE the user has chosen a real
+   * password. The middleware + rbac layer treat this as "read-only for
+   * /auth/password/change + /auth/logout only" — any other authenticated
+   * route rejects with 403.  Omitted on normal full-session tokens.
+   */
+  purpose?: "password-change";
   iat: number;
   exp: number;
 };

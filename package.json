@@ -6,8 +6,18 @@
   "scripts": {
     "dev:api": "pnpm -C api dev",
     "dev:web": "pnpm -C web dev",
-    "deploy:api": "pnpm -C api deploy",
-    "deploy:web": "pnpm -C web deploy",
-    "typecheck": "pnpm -r typecheck"
+    "deploy:api": "pnpm -C api run deploy",
+    "deploy:web": "pnpm -C web run deploy",
+    "typecheck": "pnpm -r typecheck",
+    "lint": "pnpm -r --if-present --parallel lint",
+    "test": "pnpm -r --if-present test",
+    "test:unit": "pnpm -r --if-present test:unit",
+    "test:e2e": "pnpm -C web test:e2e"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "better-sqlite3",
+      "esbuild"
+    ]
   }
 }

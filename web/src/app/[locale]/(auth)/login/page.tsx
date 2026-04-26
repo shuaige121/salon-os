@@ -31,6 +31,18 @@ export default function LoginPage() {
       }
       toast.success(`${t('welcome')}, ${result.name}`);
       const next = new URLSearchParams(window.location.search).get('next');
+      // C8-D — server signals the user is still on the initial `000000`
+      // password; route them to /change-password before anything else.
+      // Middleware would redirect anyway, but doing it here avoids a
+      // flash of /dashboard. Preserve the original `next` so after the
+      // change the user lands on their intended page.
+      if (result.mustChangePassword) {
+        const target = next && next.startsWith('/')
+          ? `/change-password?next=${encodeURIComponent(next)}`
+          : '/change-password';
+        router.replace(target);
+        return;
+      }
       router.replace(next && next.startsWith('/') ? next : '/dashboard');
     } catch {
       toast.error(t('networkError'));
