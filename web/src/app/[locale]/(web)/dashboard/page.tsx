@@ -1,65 +1,37 @@
 import { getTranslations } from 'next-intl/server';
-import {
-  BadgeDollarSign,
-  CalendarCheck,
-  Receipt,
-  Store,
-  TrendingUp,
-  Users
-} from 'lucide-react';
-import { Card, CardContent, CardDescription, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
+import { StatsGrid } from './stats-grid';
+import { getServerSession } from '@/lib/auth/server-session';
+import { StaffHome } from '@/components/dashboard/staff-home';
 
 /**
- * C1 placeholder dashboard. Numbers are the REAL Dan Hana totals per
- * MASTER-PLAN §1 (35,172 members · 558,124 orders · $2.5M card liability · 17
- * stores, we show 16 active to leave room for the closed-store dynamic). A5
- * (reports) will replace this with live queries against journal_postings.
+ * D1 · Dashboard page — live stats from `/api/stats`.
+ *
+ * Server Component for the header + shell (so next-intl resolves locale
+ * server-side), with a client `<StatsGrid/>` for the live data tiles. The
+ * split keeps LCP fast: the page streams the header + layout immediately
+ * while React Query fetches the stats on the client.
+ *
+ * Note: the legacy `MOCK_STATS` fixture that used to live in this file has
+ * been removed now that D1 ships real data. See
+ * `app/[locale]/(web)/dashboard/stats-grid.tsx` for the live implementation.
+ *
+ * P5-A2 · The greeting used to render `greetingNamed({name:'Joe'})` no
+ * matter who was logged in. Now we read the middleware-forwarded
+ * `x-user-name` header through `getServerSession()` and pass the real
+ * display name in. When the header is missing (dev flows that skip the
+ * middleware or a pre-P5-A2 cookie still in flight), we fall back to the
+ * generic `greeting` key instead of fabricating a "Joe" default — silently
+ * showing the wrong name is worse than a generic greeting.
+ *
+ * Wave X3 (2026-04-24) · Staff-role hostile-UX fix. Walker evidence
+ * (yuangong persona) showed staff landing on `/dashboard` which called
+ * `useStats` → `/api/stats` → 403 ROLE_FORBIDDEN → rendered a red
+ * "无法加载数据" error card. Root cause: `stats:read` role allowlist is
+ * `[boss, finance, manager]` so staff can never see stats by design. Fix:
+ * branch by role — staff see <StaffHome/> with POS / profile / clock
+ * shortcuts and fire zero API calls. Non-staff keep the StatsGrid path
+ * unchanged.
  */
-const MOCK_STATS = [
-  {
-    key: 'members',
-    value: '35,172',
-    sub: '+412 last 30d',
-    icon: Users,
-    tone: 'success' as const
-  },
-  {
-    key: 'orders',
-    value: '558,124',
-    sub: '$2.5M recurring',
-    icon: Receipt,
-    tone: 'default' as const
-  },
-  {
-    key: 'cardLiability',
-    value: '$2.5M',
-    sub: '7.4% dormant',
-    icon: BadgeDollarSign,
-    tone: 'default' as const
-  },
-  {
-    key: 'stores',
-    value: '16 / 17',
-    sub: '1 closing',
-    icon: Store,
-    tone: 'default' as const
-  },
-  {
-    key: 'todayRevenue',
-    value: '$38,204',
-    sub: '+12.4% WoW',
-    icon: TrendingUp,
-    tone: 'success' as const
-  },
-  {
-    key: 'activeStaff',
-    value: '284',
-    sub: '38 on leave',
-    icon: CalendarCheck,
-    tone: 'default' as const
-  }
-];
 
 export default async function DashboardPage({
   params
@@ -67,67 +39,46 @@ export default async function DashboardPage({
   params: Promise<{ locale: string }>;
 }) {
   const { locale } = await params;
-  const t = await getTranslations({ locale, namespace: 'dashboard' });
-  const tStats = await getTranslations({ locale, namespace: 'dashboard.stats' });
+  const session = await getServerSession();
 
+  // Wave X3 — staff-specific render. StaffHome is a Server Component that
+  // resolves translations itself so we don't need to pre-compute the
+  // greeting / date here for the staff branch.
+  if (session.role === 'staff') {
+    return <StaffHome session={session} locale={locale} />;
+  }
+
+  const t = await getTranslations({ locale, namespace: 'dashboard' });
   const dateFmt = new Intl.DateTimeFormat(locale === 'zh-CN' ? 'zh-SG' : 'en-SG', {
     dateStyle: 'full',
     timeZone: 'Asia/Singapore'
   });
   const today = dateFmt.format(new Date());
+  const greeting = session.name
+    ? t('greetingNamed', { name: session.name })
+    : t('greeting');
 
   return (
     <div className="flex flex-col gap-8 px-4 py-8 lg:px-8">
       <header className="space-y-2">
         <h1 className="font-display text-4xl italic text-foreground lg:text-5xl">
-          {t('greetingNamed', { name: 'Joe' })}
+          {greeting}
         </h1>
         <p className="text-foreground-soft">
           {t('subtitle', { date: today })}
         </p>
       </header>
 
-      <section
-        className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-3"
-        aria-label="Key metrics"
-      >
-        {MOCK_STATS.map((stat) => {
-          const Icon = stat.icon;
-          return (
-            <Card key={stat.key} className="transition-shadow hover:shadow-md">
-              <CardContent className="flex items-start gap-4 p-6">
-                <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-accent text-primary">
-                  <Icon className="size-5" aria-hidden />
-                </div>
-                <div className="flex-1 space-y-1">
-                  <CardDescription>{tStats(stat.key as Parameters<typeof tStats>[0])}</CardDescription>
-                  <CardTitle className="font-mono text-3xl font-semibold tracking-tight tabular-nums">
-                    {stat.value}
-                  </CardTitle>
-                  <Badge variant={stat.tone} className="mt-1">
-                    {stat.sub}
-                  </Badge>
-                </div>
-              </CardContent>
-            </Card>
-          );
-        })}
-      </section>
+      <StatsGrid locale={locale} />
 
-      <section
-        className="rounded-lg border border-dashed border-border bg-surface/50 p-6 text-sm text-muted-foreground"
-        aria-label="Next up"
-      >
-        <p className="font-medium text-foreground">
-          Next up · C2-C6 agents will land here:
-        </p>
-        <ul className="mt-2 list-disc space-y-1 pl-5">
-          <li>C2 cashier — POS flow (A2)</li>
-          <li>C3 members + WhatsApp + complaints (A3)</li>
-          <li>C4 staff + attendance + HR (A4)</li>
-          <li>C5 reports + bills (A5)</li>
-        </ul>
-      </section>
+      {/*
+       * Polish-6a (2026-04-24) — removed the "Next up · D2-D5 agents will
+       * land here" dev placeholder card. D2-D5 all shipped and are live
+       * (members / bills / reports / staff). The placeholder was left over
+       * from the D1 baseline and confused ops walkthroughs because it made
+       * the dashboard look half-built. Kept as a comment so the old copy is
+       * traceable in git history without re-rendering.
+       */}
     </div>
   );
 }

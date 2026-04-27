@@ -15,13 +15,29 @@ OUT.parent.mkdir(exist_ok=True)
 lines = ["-- salon-os seed · core static tables · 2026-04-23", "PRAGMA foreign_keys = ON;", ""]
 
 # ─── org_entities ───────────────────────────────────────────────────────
+# S1a v1.2: placeholder entities (ent_*_archived) carry empty brand/FB/WA.
+# Real entities default to NULL for those columns — Joe fills later when
+# the Meta Business integration goes live.
 lines.append("-- org_entities")
 lines.append("DELETE FROM org_entities;")
 for eid, uen, name, etype, status in ENTITIES:
-    lines.append(
-        f"INSERT INTO org_entities (id, uen, legal_name, entity_type, status) "
-        f"VALUES ({lit(eid)}, {lit(uen)}, {lit(name)}, {lit(etype)}, {lit(status)});"
-    )
+    if eid.endswith("_archived"):
+        # Placeholder entity — mirror display brand, leave FB/WA empty string
+        brand = {
+            "ent_callista_spa_archived":   "Callista@Spa",
+            "ent_callistabeauty_archived": "callistabeauty",
+        }.get(eid, "")
+        lines.append(
+            f"INSERT INTO org_entities (id, uen, legal_name, entity_type, gst_registered, status, "
+            f"brand_name, fb_page_id, wa_phone_id) VALUES ("
+            f"{lit(eid)}, {lit(uen)}, {lit(name)}, {lit(etype)}, 0, {lit(status)}, "
+            f"{lit(brand)}, '', '');"
+        )
+    else:
+        lines.append(
+            f"INSERT INTO org_entities (id, uen, legal_name, entity_type, status) "
+            f"VALUES ({lit(eid)}, {lit(uen)}, {lit(name)}, {lit(etype)}, {lit(status)});"
+        )
 lines.append("")
 
 # ─── org_addresses ──────────────────────────────────────────────────────

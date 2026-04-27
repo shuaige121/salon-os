@@ -17,6 +17,11 @@ ENTITIES = [
     ("ent_dan_hana_salon",  "202411592G", "Dan Hana Salon Pte Ltd",        "pte_ltd", "active"),
     ("ent_cleo_studio_spa", "202027872G", "Cleo Studio @ Spa Pte Ltd",     "pte_ltd", "active"),
     ("ent_saeloun_sijag",   "202311266E", "Saeloun Sijag Pte Ltd",         "pte_ltd", "active"),
+    # S1a v1.2: placeholder entities for the 2 historical closed Callista stores
+    # whose real legal entity is TBD.  needs_review on the store rows remains 1
+    # so Joe can flip once confirmed.  PLACEHOLDER- UEN prefix avoids ACRA collision.
+    ("ent_callista_spa_archived",    "PLACEHOLDER-CALLISTA-SPA-ARCHIVED",    "Callista@Spa (archived placeholder)",    "pte_ltd", "struck_off"),
+    ("ent_callistabeauty_archived",  "PLACEHOLDER-CALLISTABEAUTY-ARCHIVED",  "callistabeauty (archived placeholder)",  "pte_ltd", "struck_off"),
 ]
 
 # ─── 7 physical addresses (Tampines 826, Potong Pasir 148, Hougang 106,
@@ -53,9 +58,9 @@ STORES = [
     ("1732148737821061121",       "ent_style_fashion",      "adr_hougang_106",       "Style Fashion",         "Style Fashion Salon",           "hair",   "closed", "69357988", "2026-03-31", 0),
     ("1801536554910609410",       "ent_style_fashion",      "adr_hougang_106",       "Style beauty",          "Style Fashion Salon (Beauty)",  "beauty", "closed", "69357988", "2026-03-22", 0),
     ("1852191056278523906",       "ent_dan_hana_salon",     "adr_jurong_502",        "Dan Hana502",           "Dan Hana Salon (legacy)",       "hair",   "closed", "62782788", "2025-04-22", 1),
-    # historical closed, entity unknown
-    ("1732148755885928450",       None,                      None,                    "Callista@Spa",          "Callista@Spa (archived)",       "both",   "closed", None,        "2024-06-07", 1),
-    ("1732148762856861698",       None,                      None,                    "callistabeauty",        "callistabeauty (archived)",     "beauty", "closed", None,        "2023-04-25", 1),
+    # historical closed · legal entity unknown, linked to placeholder entities (S1a v1.2)
+    ("1732148755885928450",       "ent_callista_spa_archived",   None,                    "Callista@Spa",          "Callista@Spa (archived)",       "both",   "closed", None,        "2024-06-07", 1),
+    ("1732148762856861698",       "ent_callistabeauty_archived", None,                    "callistabeauty",        "callistabeauty (archived)",     "beauty", "closed", None,        "2023-04-25", 1),
 ]
 
 

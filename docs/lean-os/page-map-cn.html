@@ -1,0 +1,642 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Salon OS 页面地图</title>
+  <style>
+    :root {
+      --paper: #f7f1e4;
+      --paper-2: #fffaf0;
+      --ink: #211f1a;
+      --muted: #6f675a;
+      --line: #d9cdb8;
+      --brass: #a06f24;
+      --green: #1c7c54;
+      --blue: #285f9f;
+      --red: #b64232;
+      --amber: #b57516;
+      --shadow: 0 18px 50px rgba(40, 33, 22, .12);
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background:
+        radial-gradient(circle at 16% 8%, rgba(160, 111, 36, .16), transparent 28rem),
+        radial-gradient(circle at 88% 0%, rgba(28, 124, 84, .12), transparent 24rem),
+        linear-gradient(180deg, #fbf4e6 0%, #efe3ce 100%);
+      color: var(--ink);
+      font: 15px/1.6 "Noto Sans SC", "Microsoft YaHei", "PingFang SC", sans-serif;
+    }
+
+    .shell {
+      width: min(1480px, calc(100% - 40px));
+      margin: 0 auto;
+      padding: 34px 0 64px;
+    }
+
+    .hero {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 360px;
+      gap: 24px;
+      align-items: stretch;
+      margin-bottom: 24px;
+    }
+
+    .panel {
+      background: rgba(255, 250, 240, .88);
+      border: 1px solid rgba(217, 205, 184, .9);
+      border-radius: 28px;
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(12px);
+    }
+
+    .title-panel { padding: 34px; position: relative; overflow: hidden; }
+    .title-panel::after {
+      content: "";
+      position: absolute;
+      right: -80px;
+      top: -80px;
+      width: 240px;
+      height: 240px;
+      border-radius: 999px;
+      border: 36px solid rgba(160, 111, 36, .12);
+    }
+
+    .eyebrow {
+      display: inline-flex;
+      gap: 8px;
+      align-items: center;
+      color: var(--brass);
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: .14em;
+      text-transform: uppercase;
+    }
+
+    h1 {
+      margin: 12px 0 10px;
+      font-size: clamp(34px, 6vw, 72px);
+      line-height: .95;
+      letter-spacing: -.06em;
+    }
+
+    .subtitle {
+      max-width: 780px;
+      margin: 0;
+      color: var(--muted);
+      font-size: 17px;
+    }
+
+    .stats {
+      padding: 24px;
+      display: grid;
+      gap: 14px;
+    }
+
+    .stat {
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      padding: 16px;
+      background: rgba(247, 241, 228, .74);
+    }
+
+    .stat strong {
+      display: block;
+      font-size: 34px;
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .stat span { color: var(--muted); }
+
+    .toc {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      display: flex;
+      gap: 10px;
+      overflow-x: auto;
+      padding: 12px 0;
+      margin-bottom: 22px;
+      background: linear-gradient(180deg, rgba(247, 241, 228, .96), rgba(247, 241, 228, .72));
+      backdrop-filter: blur(10px);
+    }
+
+    .toc a {
+      flex: none;
+      color: var(--ink);
+      text-decoration: none;
+      border: 1px solid var(--line);
+      background: rgba(255, 250, 240, .86);
+      border-radius: 999px;
+      padding: 9px 13px;
+      font-weight: 700;
+      font-size: 13px;
+    }
+
+    section { margin: 24px 0; }
+    .section-head {
+      display: flex;
+      align-items: end;
+      justify-content: space-between;
+      gap: 18px;
+      margin-bottom: 14px;
+    }
+
+    h2 {
+      margin: 0;
+      font-size: 28px;
+      letter-spacing: -.03em;
+    }
+
+    .hint { margin: 0; color: var(--muted); }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(150px, 1fr));
+      gap: 12px;
+    }
+
+    .module {
+      position: relative;
+      min-height: 128px;
+      padding: 16px;
+      border: 1px solid var(--line);
+      border-radius: 22px;
+      background: rgba(255, 250, 240, .86);
+    }
+
+    .module h3 {
+      margin: 0 0 8px;
+      font-size: 16px;
+    }
+
+    .module p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .tag {
+      display: inline-flex;
+      align-items: center;
+      min-height: 24px;
+      border-radius: 999px;
+      padding: 2px 8px;
+      background: #efe3ce;
+      color: var(--ink);
+      font-size: 12px;
+      font-weight: 800;
+    }
+
+    .tag.green { background: rgba(28, 124, 84, .12); color: var(--green); }
+    .tag.blue { background: rgba(40, 95, 159, .12); color: var(--blue); }
+    .tag.red { background: rgba(182, 66, 50, .12); color: var(--red); }
+    .tag.amber { background: rgba(181, 117, 22, .14); color: var(--amber); }
+
+    .flow {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 14px;
+      padding: 18px;
+    }
+
+    .step {
+      position: relative;
+      border: 1px solid var(--line);
+      border-radius: 22px;
+      padding: 16px;
+      background: rgba(255, 250, 240, .9);
+      min-height: 132px;
+    }
+
+    .step:not(:last-child)::after {
+      content: "→";
+      position: absolute;
+      right: -16px;
+      top: 50%;
+      translate: 0 -50%;
+      color: var(--brass);
+      font-size: 24px;
+      font-weight: 900;
+      z-index: 2;
+    }
+
+    .step .num {
+      display: inline-grid;
+      place-items: center;
+      width: 26px;
+      height: 26px;
+      border-radius: 999px;
+      background: var(--ink);
+      color: var(--paper);
+      font-size: 12px;
+      font-weight: 900;
+      margin-bottom: 10px;
+    }
+
+    .step h3 { margin: 0 0 6px; font-size: 15px; }
+    .step p { margin: 0; color: var(--muted); font-size: 13px; }
+
+    .table-card {
+      overflow: hidden;
+      border-radius: 24px;
+      border: 1px solid var(--line);
+      background: rgba(255, 250, 240, .86);
+      box-shadow: var(--shadow);
+    }
+
+    details.group {
+      border-top: 1px solid var(--line);
+    }
+
+    details.group:first-child { border-top: 0; }
+
+    summary {
+      cursor: pointer;
+      list-style: none;
+      padding: 18px 22px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+      font-weight: 900;
+      font-size: 18px;
+    }
+
+    summary::-webkit-details-marker { display: none; }
+    summary span { color: var(--muted); font-size: 13px; font-weight: 700; }
+    summary::after { content: "展开"; color: var(--brass); font-size: 13px; }
+    details[open] summary::after { content: "收起"; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+      background: rgba(255, 250, 240, .64);
+    }
+
+    th, td {
+      padding: 12px 12px;
+      border-top: 1px solid rgba(217, 205, 184, .82);
+      vertical-align: top;
+      text-align: left;
+    }
+
+    th {
+      position: sticky;
+      top: 50px;
+      z-index: 5;
+      background: #efe3ce;
+      color: #423a2e;
+      font-size: 12px;
+      letter-spacing: .04em;
+    }
+
+    td:first-child, th:first-child {
+      width: 52px;
+      text-align: right;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    code {
+      display: inline-block;
+      border: 1px solid rgba(217, 205, 184, .9);
+      border-radius: 8px;
+      padding: 1px 6px;
+      background: rgba(247, 241, 228, .9);
+      color: #1f3329;
+      font-family: "SFMono-Regular", Consolas, monospace;
+      font-size: 12px;
+      white-space: nowrap;
+    }
+
+    .route { font-weight: 900; }
+    .data { color: #3c4a40; }
+
+    .target {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+      padding: 18px;
+    }
+
+    .target-card {
+      border: 1px dashed var(--brass);
+      border-radius: 20px;
+      padding: 14px;
+      background: rgba(255, 250, 240, .78);
+    }
+
+    .target-card h3 { margin: 0 0 8px; }
+    .target-card p { margin: 0; color: var(--muted); font-size: 13px; }
+
+    @media (max-width: 1100px) {
+      .hero { grid-template-columns: 1fr; }
+      .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .flow { grid-template-columns: 1fr; }
+      .step:not(:last-child)::after {
+        content: "↓";
+        right: 20px;
+        top: auto;
+        bottom: -24px;
+      }
+      .target { grid-template-columns: 1fr; }
+      th { position: static; }
+    }
+
+    @media (max-width: 720px) {
+      .shell { width: min(100% - 20px, 1480px); padding-top: 16px; }
+      .title-panel { padding: 24px; }
+      .grid { grid-template-columns: 1fr; }
+      table { min-width: 860px; }
+      .table-wrap { overflow-x: auto; }
+    }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <div class="hero">
+      <div class="panel title-panel">
+        <div class="eyebrow">Salon OS · 页面地图</div>
+        <h1>98 个页面<br />业务导航总图</h1>
+        <p class="subtitle">中文可视化版本。每页都列出主要连接/跳转，以及依赖的数据表或 API。用于确认前端设计、页面拆分、权限和后端字段是否对齐。</p>
+      </div>
+      <div class="panel stats">
+        <div class="stat"><strong>98</strong><span>当前本地 page.tsx 页面</span></div>
+        <div class="stat"><strong>10</strong><span>业务分组</span></div>
+        <div class="stat"><strong>9</strong><span>目标路由尚未单独落页</span></div>
+      </div>
+    </div>
+
+    <nav class="toc">
+      <a href="#overview">总览</a>
+      <a href="#flow">核心流程</a>
+      <a href="#pages">98 页清单</a>
+      <a href="#targets">未独立目标页</a>
+    </nav>
+
+    <section id="overview">
+      <div class="section-head">
+        <div>
+          <h2>1. 总览结构</h2>
+          <p class="hint">页面不是 98 个同等复杂模块。很多是入口、跳转、兼容页或壳。</p>
+        </div>
+      </div>
+      <div class="grid">
+        <div class="module"><span class="tag">5 页</span><h3>登录 / 首页</h3><p>登录、改密码、权限不足、首页入口、demo。</p></div>
+        <div class="module"><span class="tag green">7 页</span><h3>日常运营</h3><p>Dashboard、收银、折扣、券/礼品核销、审批、库存。</p></div>
+        <div class="module"><span class="tag green">4 页</span><h3>账单 / 会员</h3><p>账单列表、账单详情、会员列表、会员详情。</p></div>
+        <div class="module"><span class="tag blue">5 页</span><h3>员工 / POS 打卡</h3><p>员工、员工详情、考勤、POS 打卡、手机备用入口。</p></div>
+        <div class="module"><span class="tag amber">33 页</span><h3>报表</h3><p>收入、P&L、客户、员工、GST、CPF、IR8A、审计。</p></div>
+        <div class="module"><span class="tag">7 页</span><h3>方案</h3><p>会员卡、次卡、提成、积分、优惠券、礼品。</p></div>
+        <div class="module"><span class="tag">20 页</span><h3>设置</h3><p>门店、法人、用户、服务、支付、GST、CPF、工资、阈值。</p></div>
+        <div class="module"><span class="tag red">6 页</span><h3>后台管理</h3><p>优惠券、礼品、用户后台。MRRJ 同步是目标页。</p></div>
+        <div class="module"><span class="tag">10 页</span><h3>WA / 投诉 / 通知</h3><p>WhatsApp、投诉、通知、分享。</p></div>
+        <div class="module"><span class="tag">1 页</span><h3>客户公开壳</h3><p>未来客户预约/资料入口，不包含员工和工资数据。</p></div>
+      </div>
+    </section>
+
+    <section id="flow">
+      <div class="section-head">
+        <div>
+          <h2>2. 核心业务流程</h2>
+          <p class="hint">从打卡、收银、账单到提成、工资和法定报表。</p>
+        </div>
+      </div>
+      <div class="panel flow">
+        <div class="step"><span class="num">1</span><h3>POS 员工打卡</h3><p><code>/cashier</code> 打开打卡面板<br />写入 <code>attendance_logs.source=pos</code></p></div>
+        <div class="step"><span class="num">2</span><h3>考勤核对</h3><p><code>/staff/attendance</code><br />生成/修正 <code>attendance_days</code></p></div>
+        <div class="step"><span class="num">3</span><h3>收银开单</h3><p><code>/cashier</code><br />订单、付款、MDR、会员价值批次</p></div>
+        <div class="step"><span class="num">4</span><h3>账单审计</h3><p><code>/bills/:sn</code><br />退款、作废、原始买入成本</p></div>
+        <div class="step"><span class="num">5</span><h3>提成 / 工资</h3><p><code>/reports/staff/payroll</code><br />提成、CPF、SDL、Levy、老板实际员工成本</p></div>
+        <div class="step"><span class="num">6</span><h3>财务报表</h3><p><code>/reports/*</code><br />收入、P&L、GST、IR8A、审计</p></div>
+      </div>
+    </section>
+
+    <section id="pages">
+      <div class="section-head">
+        <div>
+          <h2>3. 98 页完整清单</h2>
+          <p class="hint">列出每页连接到哪里，以及使用哪些数据/API。</p>
+        </div>
+      </div>
+
+      <div class="table-card">
+        <details class="group" open>
+          <summary>登录 / 首页 / Shell <span>5 页</span></summary>
+          <div class="table-wrap"><table>
+            <thead><tr><th>#</th><th>页面</th><th>连接 / 跳转</th><th>数据 / API</th></tr></thead>
+            <tbody>
+              <tr><td>1</td><td><code class="route">/:locale</code></td><td>登录后进入 <code>/dashboard</code></td><td class="data">Session cookie</td></tr>
+              <tr><td>2</td><td><code class="route">/login</code></td><td>登录到 <code>/dashboard</code>；语言切换</td><td class="data"><code>users</code>；<code>POST /api/auth/login</code></td></tr>
+              <tr><td>3</td><td><code class="route">/change-password</code></td><td>保存后到 <code>/dashboard</code>；返回 <code>/login</code></td><td class="data"><code>users.password_hash</code>；<code>POST /api/auth/change-password</code></td></tr>
+              <tr><td>4</td><td><code class="route">/403</code></td><td>返回 <code>/dashboard</code></td><td class="data">Session role / 权限状态</td></tr>
+              <tr><td>5</td><td><code class="route">/demo</code></td><td>组件 demo</td><td class="data">本地 demo 数据</td></tr>
+            </tbody>
+          </table></div>
+        </details>
+
+        <details class="group" open>
+          <summary>日常运营 <span>7 页</span></summary>
+          <div class="table-wrap"><table>
+            <thead><tr><th>#</th><th>页面</th><th>连接 / 跳转</th><th>数据 / API</th></tr></thead>
+            <tbody>
+              <tr><td>6</td><td><code>/dashboard</code></td><td>新预约目标、<code>/cashier</code>、报表、POS 员工打卡、工资提醒</td><td><code>stores</code> <code>orders</code> <code>payments</code> <code>appointments</code> <code>attendance_days</code>；<code>GET /api/dashboard</code> <code>GET /api/stats</code></td></tr>
+              <tr><td>7</td><td><code>/cashier</code></td><td>折扣、优惠券、礼品核销、POS 员工打卡面板、账单详情、会员详情、收据</td><td><code>customers</code> <code>services</code> <code>products</code> <code>member_cards</code> <code>orders</code> <code>order_items</code> <code>payments</code> <code>card_transactions</code> <code>attendance_logs</code></td></tr>
+              <tr><td>8</td><td><code>/cashier/new/apply-discount</code></td><td>回收银；超过阈值进入审批</td><td>折扣设置、购物车快照、审批阈值</td></tr>
+              <tr><td>9</td><td><code>/cashier/new/coupon-redeem</code></td><td>核销/取消后回收银</td><td>优惠券模板、已发券、客户/订单上下文</td></tr>
+              <tr><td>10</td><td><code>/cashier/new/gift-redeem</code></td><td>核销/取消后回收银</td><td>礼品模板、已发礼品、客户/订单上下文</td></tr>
+              <tr><td>11</td><td><code>/approvals</code></td><td>打开来源账单/请求；批准/拒绝；刷新</td><td>折扣审批、申请人、角色路由、门店、状态</td></tr>
+              <tr><td>12</td><td><code>/inventory</code></td><td>入库、出库、调拨、盘点、导出</td><td><code>products</code>；未来库存表</td></tr>
+            </tbody>
+          </table></div>
+        </details>
+
+        <details class="group" open>
+          <summary>账单 / 会员 <span>4 页</span></summary>
+          <div class="table-wrap"><table>
+            <thead><tr><th>#</th><th>页面</th><th>连接 / 跳转</th><th>数据 / API</th></tr></thead>
+            <tbody>
+              <tr><td>13</td><td><code>/bills</code></td><td>打开 <code>/bills/:sn</code>；新账单 <code>/cashier</code>；导出</td><td><code>orders</code> <code>payments</code> <code>customers</code> <code>stores</code>；<code>GET /api/orders</code></td></tr>
+              <tr><td>14</td><td><code>/bills/:sn</code></td><td>退款、作废、打印、编辑未结账单、客户、预约、价值批次审计</td><td><code>orders</code> <code>order_items</code> <code>payments</code> <code>payment_settlement_items</code> <code>refunds</code> <code>card_transactions</code> <code>customer_value_lots</code> <code>customer_value_movements</code> <code>commission_entries</code> <code>audit_logs</code></td></tr>
+              <tr><td>15</td><td><code>/members</code></td><td>打开 <code>/members/:id</code>；新会员；合并重复；导出</td><td><code>customers</code> <code>member_cards</code> <code>orders</code></td></tr>
+              <tr><td>16</td><td><code>/members/:id</code></td><td>编辑、新预约目标、<code>/cashier</code>、发卡/调余额、价值批次、加备注</td><td><code>customers</code> <code>customer_notes</code> <code>appointments</code> <code>orders</code> <code>member_cards</code> <code>card_transactions</code> <code>customer_value_lots</code> <code>customer_value_movements</code> <code>audit_logs</code></td></tr>
+            </tbody>
+          </table></div>
+        </details>
+
+        <details class="group" open>
+          <summary>员工 / 移动端 <span>5 页</span></summary>
+          <div class="table-wrap"><table>
+            <thead><tr><th>#</th><th>页面</th><th>连接 / 跳转</th><th>数据 / API</th></tr></thead>
+            <tbody>
+              <tr><td>17</td><td><code>/staff</code></td><td>打开 <code>/staff/:id</code>；新员工；导出；筛选</td><td><code>staff</code> <code>staff_store_assignments</code> <code>staff_work_passes</code> <code>staff_employment_terms</code></td></tr>
+              <tr><td>18</td><td><code>/staff/:id</code></td><td>编辑、加薪资条款、加准证、分配门店、停用、看工资单</td><td><code>staff</code> <code>staff_employment_terms</code> <code>staff_work_passes</code> <code>staff_store_assignments</code> <code>attendance_days</code> <code>commission_entries</code> <code>payroll_items</code></td></tr>
+              <tr><td>19</td><td><code>/staff/attendance</code></td><td>修打卡、批 OT/无薪假、导出、打开员工</td><td><code>attendance_logs</code> <code>attendance_days</code> <code>staff_shifts</code> <code>leave_requests</code></td></tr>
+              <tr><td>20</td><td><code>/m</code></td><td>打开备用 <code>/m/clock</code>；员工快捷入口</td><td>Session、员工账号、员工状态</td></tr>
+              <tr><td>21</td><td><code>/m/clock</code></td><td>备用手机打卡：上班、下班、开始休息、结束休息；主流程应在 POS</td><td><code>attendance_logs</code> <code>staff_shifts</code> <code>staff_store_assignments</code>；<code>POST /api/mobile/clock</code></td></tr>
+            </tbody>
+          </table></div>
+        </details>
+
+        <details class="group" open>
+          <summary>报表 <span>33 页</span></summary>
+          <div class="table-wrap"><table>
+            <thead><tr><th>#</th><th>页面</th><th>连接 / 跳转</th><th>数据 / API</th></tr></thead>
+            <tbody>
+              <tr><td>22</td><td><code>/reports</code></td><td>跳到 <code>/reports/pnl</code></td><td>报表导航/session</td></tr>
+              <tr><td>23</td><td><code>/reports/pnl</code></td><td>筛选、导出、打开员工</td><td><code>orders</code> <code>order_items</code> <code>staff</code> 工资成本快照</td></tr>
+              <tr><td>24</td><td><code>/reports/pnl/entity</code></td><td>筛选、导出</td><td><code>entities</code> <code>stores</code> <code>orders</code> 法定/工资成本</td></tr>
+              <tr><td>25</td><td><code>/reports/pnl/monthly</code></td><td>筛选、导出</td><td>月度收入/成本聚合</td></tr>
+              <tr><td>26</td><td><code>/reports/pnl/by-entity</code></td><td>兼容入口到法人 P&L</td><td>同 <code>/reports/pnl/entity</code></td></tr>
+              <tr><td>27</td><td><code>/reports/pnl/by-store</code></td><td>兼容入口到门店 P&L</td><td>同 <code>/reports/store-pnl</code></td></tr>
+              <tr><td>28</td><td><code>/reports/pnl/staff-detail</code></td><td>兼容入口到员工 P&L 明细</td><td>员工 P&L 明细</td></tr>
+              <tr><td>29</td><td><code>/reports/store-pnl</code></td><td>打开门店报表、导出</td><td><code>stores</code> <code>orders</code> <code>payments</code> 员工成本</td></tr>
+              <tr><td>30</td><td><code>/reports/revenue</code></td><td>收入报表入口，连接 overview/daily/monthly/store/service/staff/payment/topup</td><td>收入报表导航</td></tr>
+              <tr><td>31</td><td><code>/reports/revenue/overview</code></td><td>筛选、导出、钻取</td><td><code>orders</code> <code>order_items</code> <code>payments</code></td></tr>
+              <tr><td>32</td><td><code>/reports/revenue/daily</code></td><td>打开账单、导出</td><td><code>orders</code> <code>payments</code> <code>payment_settlement_items</code> <code>refunds</code> <code>customer_value_movements</code></td></tr>
+              <tr><td>33</td><td><code>/reports/revenue/monthly</code></td><td>筛选、导出</td><td>月度收入聚合</td></tr>
+              <tr><td>34</td><td><code>/reports/revenue/by-store</code></td><td>打开门店报表</td><td><code>stores</code> <code>orders</code> <code>payments</code></td></tr>
+              <tr><td>35</td><td><code>/reports/revenue/by-service</code></td><td>打开服务/订单钻取</td><td><code>services</code> <code>order_items</code> <code>orders</code></td></tr>
+              <tr><td>36</td><td><code>/reports/revenue/by-staff</code></td><td>打开员工</td><td><code>staff</code> <code>order_items</code> <code>orders</code></td></tr>
+              <tr><td>37</td><td><code>/reports/revenue/payment-methods</code></td><td>导出</td><td><code>payments</code> <code>payment_methods</code> <code>payment_settlement_items</code></td></tr>
+              <tr><td>38</td><td><code>/reports/revenue/topup</code></td><td>导出、打开账单</td><td><code>orders</code> <code>card_transactions</code> <code>member_cards</code> <code>customer_value_lots</code></td></tr>
+              <tr><td>39</td><td><code>/reports/rfm</code></td><td>按分桶查看会员</td><td><code>customers</code> <code>orders</code> <code>member_cards</code></td></tr>
+              <tr><td>40</td><td><code>/reports/customers/overview</code></td><td>导出、打开会员</td><td><code>customers</code> <code>orders</code> <code>member_cards</code></td></tr>
+              <tr><td>41</td><td><code>/reports/customers/retention</code></td><td>导出</td><td><code>customers</code> <code>orders</code> 留存聚合</td></tr>
+              <tr><td>42</td><td><code>/reports/customers/balance</code></td><td>导出、打开会员</td><td><code>member_cards</code> <code>card_transactions</code> <code>customer_value_lots</code> <code>customer_value_movements</code> <code>customers</code></td></tr>
+              <tr><td>43</td><td><code>/reports/staff</code></td><td>员工报表入口：绩效、提成、考勤、工资</td><td>员工报表导航</td></tr>
+              <tr><td>44</td><td><code>/reports/staff/performance</code></td><td>打开员工、导出</td><td><code>staff</code> <code>orders</code> <code>order_items</code></td></tr>
+              <tr><td>45</td><td><code>/reports/staff/commission</code></td><td>打开订单、导出</td><td><code>commission_entries</code> <code>orders</code> <code>staff</code></td></tr>
+              <tr><td>46</td><td><code>/reports/staff/attendance</code></td><td>打开员工、导出</td><td><code>attendance_days</code> <code>staff_shifts</code> <code>staff</code></td></tr>
+              <tr><td>47</td><td><code>/reports/staff/payroll</code></td><td>打开工资、导出、看老板实际员工成本</td><td><code>payroll_runs</code> <code>payroll_items</code> <code>cpf_calculations</code> <code>sdl_calculations</code> <code>levy_calculations</code> <code>actual_staff_cost_cents</code></td></tr>
+              <tr><td>48</td><td><code>/reports/gst</code></td><td>导出、打开 <code>/reports/gst/f5</code></td><td><code>orders</code> <code>payments</code> <code>customer_value_lots</code> GST 设置/税率/历史 treatment</td></tr>
+              <tr><td>49</td><td><code>/reports/gst/f5</code></td><td>下载草稿</td><td>GST F5 计算快照</td></tr>
+              <tr><td>50</td><td><code>/reports/compliance/cpf</code></td><td>导出 CPF/SDL</td><td><code>cpf_calculations</code> <code>sdl_calculations</code> <code>payroll_items</code></td></tr>
+              <tr><td>51</td><td><code>/reports/compliance/ir8a</code></td><td>导出 IR8A</td><td><code>payroll_items</code> 年度税务快照</td></tr>
+              <tr><td>52</td><td><code>/reports/cpf</code></td><td>兼容入口到 CPF 报表</td><td>同 <code>/reports/compliance/cpf</code></td></tr>
+              <tr><td>53</td><td><code>/reports/ir8a</code></td><td>兼容入口到 IR8A 报表</td><td>同 <code>/reports/compliance/ir8a</code></td></tr>
+              <tr><td>54</td><td><code>/reports/audit</code></td><td>打开审计对象、导出</td><td><code>audit_logs</code>；<code>GET /api/audit</code></td></tr>
+            </tbody>
+          </table></div>
+        </details>
+
+        <details class="group">
+          <summary>方案 <span>7 页</span></summary>
+          <div class="table-wrap"><table>
+            <thead><tr><th>#</th><th>页面</th><th>连接 / 跳转</th><th>数据 / API</th></tr></thead>
+            <tbody>
+              <tr><td>55</td><td><code>/schemes</code></td><td>跳转/连接会员卡、次卡、提成、积分、优惠券、礼品</td><td>方案导航</td></tr>
+              <tr><td>56</td><td><code>/schemes/card-type</code></td><td>新建、编辑、停用、复制</td><td><code>member_card_types</code></td></tr>
+              <tr><td>57</td><td><code>/schemes/times-card</code></td><td>新建、编辑、停用</td><td><code>member_card_types</code>、套餐服务规则</td></tr>
+              <tr><td>58</td><td><code>/schemes/commission</code></td><td>新规则、复制、结束规则、测试</td><td><code>commission_rules</code></td></tr>
+              <tr><td>59</td><td><code>/schemes/integral</code></td><td>新建、编辑、停用</td><td>积分规则设置</td></tr>
+              <tr><td>60</td><td><code>/schemes/coupon</code></td><td>新建、发放、编辑、归档</td><td>优惠券模板/发放记录</td></tr>
+              <tr><td>61</td><td><code>/schemes/gift</code></td><td>新建、发放、编辑、归档</td><td>礼品模板/发放记录</td></tr>
+            </tbody>
+          </table></div>
+        </details>
+
+        <details class="group">
+          <summary>设置 <span>20 页</span></summary>
+          <div class="table-wrap"><table>
+            <thead><tr><th>#</th><th>页面</th><th>连接 / 跳转</th><th>数据 / API</th></tr></thead>
+            <tbody>
+              <tr><td>62</td><td><code>/settings</code></td><td>所有设置模块快捷入口</td><td>设置导航、Session 权限</td></tr>
+              <tr><td>63</td><td><code>/settings/stores</code></td><td>新建、编辑、关闭门店、营业时间、假日覆盖</td><td><code>entities</code> <code>stores</code> <code>store_opening_hours</code> <code>store_holidays</code></td></tr>
+              <tr><td>64</td><td><code>/settings/entities</code></td><td>新建、编辑</td><td><code>entities</code></td></tr>
+              <tr><td>65</td><td><code>/settings/brands</code></td><td>新建、编辑</td><td>品牌/FB/WA 账号设置</td></tr>
+              <tr><td>66</td><td><code>/settings/users</code></td><td>新用户、重置密码、锁定/解锁、分配门店</td><td><code>users</code> <code>user_roles</code> <code>user_store_access</code></td></tr>
+              <tr><td>67</td><td><code>/settings/roles</code></td><td>查看角色映射</td><td>权限表、角色映射</td></tr>
+              <tr><td>68</td><td><code>/settings/departments</code></td><td>新建、编辑</td><td>部门/职位设置</td></tr>
+              <tr><td>69</td><td><code>/settings/services</code></td><td>新服务、编辑、停用、导入</td><td><code>service_categories</code> <code>services</code> <code>products</code></td></tr>
+              <tr><td>70</td><td><code>/settings/card-types</code></td><td>新建、编辑、停用</td><td><code>member_card_types</code></td></tr>
+              <tr><td>71</td><td><code>/settings/payment-methods</code></td><td>新建、编辑、停用</td><td><code>payment_methods</code></td></tr>
+              <tr><td>72</td><td><code>/settings/opening-hours</code></td><td>编辑营业时间、假日覆盖</td><td><code>store_opening_hours</code> <code>store_holidays</code> <code>stores</code></td></tr>
+              <tr><td>73</td><td><code>/settings/price-strategy</code></td><td>新建、编辑</td><td>价格策略设置</td></tr>
+              <tr><td>74</td><td><code>/settings/discount-tiers</code></td><td>新建、编辑</td><td>折扣阈值设置</td></tr>
+              <tr><td>75</td><td><code>/settings/gst</code></td><td>添加税率、停用税率</td><td>GST 设置/规则版本、<code>entities</code></td></tr>
+              <tr><td>76</td><td><code>/settings/cpf</code></td><td>添加版本、测试员工</td><td><code>payroll_rule_versions</code>、CPF 规则</td></tr>
+              <tr><td>77</td><td><code>/settings/payroll</code></td><td>新周期、编辑政策</td><td><code>payroll_rule_versions</code>、工资周期/锁定/OT/扣款设置</td></tr>
+              <tr><td>78</td><td><code>/settings/staff-costs</code></td><td>编辑、测试成本、人头抵扣/占用</td><td><code>staff_employment_terms</code> <code>staff_work_passes</code>、Levy/成本设置、<code>staff_cost</code> 规则</td></tr>
+              <tr><td>79</td><td><code>/settings/thresholds</code></td><td>编辑阈值</td><td>退款/折扣/大单阈值设置</td></tr>
+              <tr><td>80</td><td><code>/settings/cost-guard</code></td><td>打开阈值</td><td>成本和阈值，只读护栏</td></tr>
+              <tr><td>81</td><td><code>/settings/rates</code></td><td>查看 rates</td><td>旧版/兼容费率设置</td></tr>
+            </tbody>
+          </table></div>
+        </details>
+
+        <details class="group">
+          <summary>后台管理 <span>6 页</span></summary>
+          <div class="table-wrap"><table>
+            <thead><tr><th>#</th><th>页面</th><th>连接 / 跳转</th><th>数据 / API</th></tr></thead>
+            <tbody>
+              <tr><td>82</td><td><code>/admin</code></td><td>跳转/连接优惠券、礼品、用户、MRRJ 同步</td><td>后台导航、Session 权限</td></tr>
+              <tr><td>83</td><td><code>/admin/coupons</code></td><td>创建、发放、归档、打开发放页</td><td>优惠券模板/发放记录</td></tr>
+              <tr><td>84</td><td><code>/admin/coupons/issue</code></td><td>发放到客户/门店</td><td>优惠券模板、客户、门店</td></tr>
+              <tr><td>85</td><td><code>/admin/gifts</code></td><td>创建、发放、归档、打开新礼品页</td><td>礼品模板/发放记录</td></tr>
+              <tr><td>86</td><td><code>/admin/gifts/new</code></td><td>保存礼品</td><td>礼品模板字段</td></tr>
+              <tr><td>87</td><td><code>/admin/users</code></td><td>重置密码、锁定、分配</td><td><code>users</code> <code>user_roles</code> <code>user_store_access</code></td></tr>
+            </tbody>
+          </table></div>
+        </details>
+
+        <details class="group">
+          <summary>WA / 投诉 / 通知 / 分享 <span>10 页</span></summary>
+          <div class="table-wrap"><table>
+            <thead><tr><th>#</th><th>页面</th><th>连接 / 跳转</th><th>数据 / API</th></tr></thead>
+            <tbody>
+              <tr><td>88</td><td><code>/wa</code></td><td>跳转/连接历史、群发、模板</td><td>WA 导航、Session 权限</td></tr>
+              <tr><td>89</td><td><code>/wa/history</code></td><td>回复、筛选、打开会员</td><td>WA 会话/消息、客户/会员</td></tr>
+              <tr><td>90</td><td><code>/wa/broadcast</code></td><td>发送、定时、测试</td><td>WA 模板、活动、受众</td></tr>
+              <tr><td>91</td><td><code>/wa/templates</code></td><td>新建、编辑、归档</td><td>WA 模板表/设置</td></tr>
+              <tr><td>92</td><td><code>/complaints</code></td><td>打开投诉、新分类、SLA 设置</td><td>投诉记录、客户、员工、SLA 状态</td></tr>
+              <tr><td>93</td><td><code>/complaints/:id</code></td><td>更新状态、添加备注</td><td>投诉时间线、目标客户/员工、备注、SLA</td></tr>
+              <tr><td>94</td><td><code>/complaints/categories</code></td><td>新建、编辑</td><td>投诉分类设置</td></tr>
+              <tr><td>95</td><td><code>/complaints/sla</code></td><td>编辑 SLA</td><td>投诉 SLA 设置</td></tr>
+              <tr><td>96</td><td><code>/notify</code></td><td>新活动、模板、历史</td><td>通知/SMS/WA 活动设置</td></tr>
+              <tr><td>97</td><td><code>/share</code></td><td>上传、复制链接、发布</td><td>共享内容/素材库</td></tr>
+            </tbody>
+          </table></div>
+        </details>
+
+        <details class="group">
+          <summary>公开客户壳 <span>1 页</span></summary>
+          <div class="table-wrap"><table>
+            <thead><tr><th>#</th><th>页面</th><th>连接 / 跳转</th><th>数据 / API</th></tr></thead>
+            <tbody>
+              <tr><td>98</td><td><code>/c</code></td><td>未来客户预约/资料动作</td><td>未来 public customer API；不包含员工/工资数据</td></tr>
+            </tbody>
+          </table></div>
+        </details>
+      </div>
+    </section>
+
+    <section id="targets">
+      <div class="section-head">
+        <div>
+          <h2>4. 目标页：还没单独落成本地页面</h2>
+          <p class="hint">这些在产品 contract 里需要，但当前通过别名、报表或设置页承载。</p>
+        </div>
+      </div>
+      <div class="panel target">
+        <div class="target-card"><h3><code>/appointments</code></h3><p>目标预约日历页。数据：appointments、appointment_services、customers、services、staff、shifts、time_blocks。</p></div>
+        <div class="target-card"><h3><code>/appointments/new</code></h3><p>目标新建预约页。数据：客户、服务、员工、可用性 API、冲突检测。</p></div>
+        <div class="target-card"><h3><code>/appointments/:id</code></h3><p>目标预约详情页。数据：预约、服务、客户、审计。</p></div>
+        <div class="target-card"><h3><code>/payroll</code></h3><p>目标工资批次页。当前由 staff payroll 报表和 payroll settings 承载。</p></div>
+        <div class="target-card"><h3><code>/payroll/:id</code></h3><p>目标工资批次详情页。数据：工资单、考勤、提成、CPF、SDL、Levy、调整、老板实际员工成本。</p></div>
+        <div class="target-card"><h3><code>/commission</code></h3><p>目标提成工作页。当前等价：<code>/schemes/commission</code> + <code>/reports/staff/commission</code>。</p></div>
+        <div class="target-card"><h3><code>/orders</code></h3><p>目标订单页。当前等价：<code>/bills</code>。</p></div>
+        <div class="target-card"><h3><code>/customers</code></h3><p>目标客户页。当前等价：<code>/members</code>。</p></div>
+        <div class="target-card"><h3><code>/attendance</code></h3><p>目标考勤页。当前等价：<code>/staff/attendance</code>。</p></div>
+        <div class="target-card"><h3><code>/cashier/clock</code></h3><p>目标 POS/Kiosk 员工打卡面板，从 <code>/cashier</code> 打开，写入 <code>attendance_logs.source=pos</code>。</p></div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

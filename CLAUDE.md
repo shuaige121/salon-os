@@ -1,16 +1,17 @@
 # Salon OS — Claude Context
 
 > 任何 Claude session 进到这个目录要读的第一份文件。保持短。
-> 真正的进度看 `docs/PROGRESS.md`。真正的计划看 `docs/MASTER-PLAN.md`。
+> 真正的进度看 `docs/PROGRESS.md`。
+> 当前新的产品规格看 `docs/lean-os/README.md`；旧 `docs/MASTER-PLAN.md` 只作历史参考。
 
 ## 这是什么
 
-Joe Chow 的 SG 美业连锁 **自建 SaaS** · 替代中国茂日软件 Pro。
+Joe Chow 的 SG 美业连锁 **内部多店运营系统** · 替代中国茂日软件 Pro。
 **10 家 Pte Ltd 法人 · 11 个物理门店(10 活 + 1 关) · 35k 会员 · 558k 历史订单**
 
-## 当前目标(Phase 0 → Phase 1 过渡)
+## 当前目标
 
-灌完 mrrj 历史数据 → `sg` D1 → 开 Phase 2 (C2-C6 设计师合同并行做前端)
+先按 `docs/lean-os/` 把数据库字段、公式、页面、权限、审计逻辑定清楚，再收敛现有代码。不要继续按外部 SaaS 平台化方向扩张。
 
 ## 技术栈 · 决定了就别改
 
@@ -24,7 +25,8 @@ Joe Chow 的 SG 美业连锁 **自建 SaaS** · 替代中国茂日软件 Pro。
 
 | 事 | 位置 |
 |---|---|
-| 单一真相源 | `docs/MASTER-PLAN.md` |
+| 当前单一真相源 | `docs/lean-os/README.md` |
+| 旧大计划(历史参考) | `docs/MASTER-PLAN.md` |
 | 进度 | `docs/PROGRESS.md` |
 | 业务规则(Joe 已决) | `docs/BUSINESS-RULES.md` |
 | 法人/店/地址映射 | `docs/ENTITIES-STORES.md` |
@@ -56,6 +58,44 @@ Joe Chow 的 SG 美业连锁 **自建 SaaS** · 替代中国茂日软件 Pro。
 - 数据转换 transform.py → **已做**,Claude 写 Python OK
 - 前端 C2-C6 的 5 个设计合同 → **是**,每合同 1 个 Sonnet agent 并行
 - C8 登录(WebAuthn + JWT + Argon2id)→ **可以**,建议给 Codex,约 3-4h
+
+## Agent 分工(铁律 · 2026-04-24)
+
+不同 agent 能做的事严格划分,防止越界误操作:
+
+### Codex / Sonnet subagent / 任何"代码级"agent
+**可以**:
+- 读文件 / 写文件 / 改文件(`Read` / `Write` / `Edit`)
+- 跑 `tsc --noEmit` / `pnpm typecheck`(检查类型不装依赖)
+- 跑 `pnpm test` / 单元测试(如果已有 deps)
+- 写 SQL migration 文件(但不 apply)
+
+**不可以**:
+- ❌ `pnpm install` / `pnpm add` / `npm i`(装/改依赖)
+- ❌ `wrangler deploy` / `wrangler secret put`(部署 · 改生产)
+- ❌ `wrangler d1 execute --remote`(改生产数据)
+- ❌ 任何打 CF API 的 curl
+- ❌ `git push` / `gh pr create`(改远端)
+- ❌ 任何真实 network 调用到外部服务(Meta / WhatsApp / Stripe 等)
+
+### Claude 主 session(本人)
+**负责运维/部署/外部 I/O**:
+- `pnpm install` / `pnpm add`(装 / 升级依赖)
+- `wrangler deploy`(部署 Worker / Pages)
+- `wrangler secret put`(配生产 secret)
+- `wrangler d1 execute --remote`(写生产 D1)
+- `gh` 操作(创 PR / issue / review)
+- `git push origin`(推 GitHub)
+- 真实 HTTP 调用(`curl https://...`)
+
+**派 Codex / Sonnet 前**:
+- 在 prompt 里明确说"不要 `pnpm install` / 不要 deploy / 不要 apply remote"
+- 任务结束后由主 session 统一做部署 / seed / push 三件事
+
+**为什么这么分**:
+- 部署 / 写生产 / 远端网络 都有副作用 · 需要一个收口
+- subagent 并行可能撞 `wrangler.toml` / `pnpm-lock.yaml` / rate limit
+- 代价差异:改文件随便再写 · 误 deploy / 误写 D1 难回滚
 
 ## Joe 这个人 · 你要记住的
 

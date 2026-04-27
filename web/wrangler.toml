@@ -4,9 +4,12 @@ compatibility_date = "2026-04-01"
 compatibility_flags = ["nodejs_compat"]
 workers_dev = true
 
-# Route: salon-os.leonardchow.work/*  (C1 deploy target)
+# Production: salonosg.com (Joe's CF Registrar · APAC)
+# Legacy dev target kept commented for easy rollback:
+#   { pattern = "salon-os.leonardchow.work/*", zone_name = "leonardchow.work" }
 routes = [
-  { pattern = "salon-os.leonardchow.work/*", zone_name = "leonardchow.work" }
+  { pattern = "salonosg.com", custom_domain = true },
+  { pattern = "www.salonosg.com", custom_domain = true }
 ]
 
 # Static assets are emitted by @opennextjs/cloudflare to .open-next/assets
@@ -16,7 +19,7 @@ binding = "ASSETS"
 
 [vars]
 APP_ENV = "production"
-NEXT_PUBLIC_API_BASE_URL = "https://api.salon-os.leonardchow.work"
+NEXT_PUBLIC_API_BASE_URL = "https://api.salonosg.com"
 
 # Incremental cache for SSR / ISR — optional, hooked up by @opennextjs/cloudflare
 # when bindings are present. Wire in a shared KV later once C7 schema is up.

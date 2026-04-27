@@ -1,0 +1,942 @@
+version: 1
+source: docs/lean-os/03-pages.md
+purpose: >
+  Stable page contract for the lean internal Salon OS. UI can change freely,
+  but routes, data fields, actions, permissions, links, APIs and audits should
+  remain compatible unless this file is updated deliberately.
+
+defaults:
+  locale_prefix: "/:locale"
+  store_scope_required: true
+  money_unit: cents
+  time_storage: iso_utc
+  display_timezone: Asia/Singapore
+  permission_rule: "API enforces role and store scope; UI hiding is not security."
+
+roles:
+  - owner
+  - area_manager
+  - store_manager
+  - cashier
+  - staff
+  - payroll_admin
+  - accountant
+
+pages:
+  - id: login
+    route: /login
+    title: Login
+    store_scope_required: false
+    permissions:
+      allow: [public]
+    reads:
+      users: [login_name, password_hash, status, failed_login_count, locked_until, last_login_at]
+    writes:
+      users: [failed_login_count, locked_until, last_login_at]
+      audit_logs: [auth.login_failed, auth.login_success]
+    displays:
+      fields: [login_name, password, remember_device, error_message]
+    actions:
+      - id: sign_in
+        label: Sign in
+        api: POST /api/auth/login
+        writes: [users, audit_logs]
+        on_success: /dashboard
+      - id: change_language
+        label: Language switch
+        local_only: true
+    links:
+      - label: Forgot password
+        target: disabled
+
+  - id: change_password
+    route: /change-password
+    title: Change password
+    store_scope_required: false
+    permissions:
+      allow: [owner, area_manager, store_manager, cashier, staff, payroll_admin, accountant]
+    reads:
+      users: [id, password_changed_at]
+    writes:
+      users: [password_hash, password_changed_at]
+      audit_logs: [auth.password_changed]
+    displays:
+      fields: [current_password, new_password, confirm_password, password_rule_hint]
+    actions:
+      - id: save_password
+        label: Save password
+        api: POST /api/auth/change-password
+        writes: [users, audit_logs]
+        on_success: /dashboard
+    links:
+      - label: Back to login
+        target: /login
+
+  - id: dashboard
+    route: /dashboard
+    title: Dashboard
+    permissions:
+      allow: [owner, area_manager, store_manager, cashier, staff, payroll_admin, accountant]
+      staff_scope: own_dashboard
+    reads:
+      stores: [id, display_name]
+      appointments: [id, store_id, start_at, status]
+      orders: [id, store_id, business_date, total_cents, paid_cents, status]
+      payments: [id, order_id, amount_cents, status]
+      attendance_days: [staff_id, store_id, work_date, status, late_minutes]
+      staff_shifts: [staff_id, store_id, shift_date, start_at, end_at]
+      payroll_runs: [id, period_start, period_end, status]
+    displays:
+      cards:
+        - appointments_today
+        - sales_today
+        - unpaid_orders
+        - cash_total
+        - card_balance_changes
+        - staff_on_shift
+        - missing_clock_out_alerts
+    actions:
+      - id: new_appointment
+        label: New appointment
+        link: /appointments/new
+      - id: open_cashier
+        label: Open cashier
+        link: /cashier
+      - id: view_daily_report
+        label: View daily report
+        link: /reports/daily
+    api:
+      read: GET /api/dashboard
+
+  - id: appointments
+    route: /appointments
+    title: Appointments
+    permissions:
+      allow: [owner, area_manager, store_manager, cashier]
+      staff_read: own_assigned_appointments
+    reads:
+      appointments: [id, store_id, customer_id, start_at, end_at, status, source, notes]
+      appointment_services: [appointment_id, service_id, staff_id, duration_minutes, price_cents]
+      customers: [id, display_name, phone_e164]
+      services: [id, name, duration_minutes, base_price_cents]
+      staff: [id, preferred_name, status]
+      staff_shifts: [staff_id, store_id, start_at, end_at]
+      staff_time_blocks: [staff_id, store_id, start_at, end_at, block_type]
+    displays:
+      views: [day_calendar, week_calendar, staff_filter, store_filter]
+      appointment_card_fields: [customer_name, service_names, staff_names, status, start_at, end_at]
+    actions:
+      - id: new_appointment
+        label: New appointment
+        link: /appointments/new
+      - id: confirm
+        label: Confirm
+        api: PATCH /api/appointments/:id/status
+        writes: [appointments, audit_logs]
+      - id: check_in
+        label: Check in
+        api: PATCH /api/appointments/:id/status
+        writes: [appointments, audit_logs]
+      - id: cancel
+        label: Cancel
+        api: PATCH /api/appointments/:id/status
+        requires_reason: true
+        writes: [appointments, audit_logs]
+      - id: open_cashier
+        label: Open cashier
+        link: /cashier?appointment_id=:id
+    links:
+      - label: Customer profile
+        target: /customers/:customer_id
+      - label: Appointment detail
+        target: /appointments/:id
+    api:
+      read: GET /api/appointments
+
+  - id: appointment_new
+    route: /appointments/new
+    title: New appointment
+    permissions:
+      allow: [owner, area_manager, store_manager, cashier]
+    reads:
+      customers: [id, display_name, phone_e164]
+      services: [id, name, duration_minutes, base_price_cents]
+      staff: [id, preferred_name]
+      staff_shifts: [staff_id, store_id, start_at, end_at]
+      staff_time_blocks: [staff_id, store_id, start_at, end_at]
+      appointments: [staff_id, start_at, end_at, status]
+    writes:
+      appointments: [store_id, customer_id, walk_in_name, walk_in_phone, start_at, end_at, status, source, notes]
+      appointment_services: [appointment_id, service_id, staff_id, duration_minutes, price_cents]
+      audit_logs: [appointment.create, appointment.override_conflict]
+    displays:
+      fields: [customer_search, walk_in_name, walk_in_phone, service_picker, staff_picker, date_time_picker, notes]
+      warnings: [staff_conflict, outside_shift, store_closed]
+    actions:
+      - id: create
+        label: Create appointment
+        api: POST /api/appointments
+        writes: [appointments, appointment_services, audit_logs]
+        on_success: /appointments/:id
+      - id: create_confirmed
+        label: Create and confirm
+        api: POST /api/appointments
+        writes: [appointments, appointment_services, audit_logs]
+      - id: override_conflict
+        label: Override conflict
+        requires_reason: true
+        audit: appointment.override_conflict
+    api:
+      availability: GET /api/appointments/availability
+
+  - id: appointment_detail
+    route: /appointments/:id
+    title: Appointment detail
+    permissions:
+      allow: [owner, area_manager, store_manager, cashier]
+      staff_read: own_assigned_appointments
+    reads:
+      appointments: [id, store_id, customer_id, start_at, end_at, status, source, notes, checked_in_at, completed_order_id]
+      appointment_services: [id, service_id, service_name_snapshot, staff_id, duration_minutes, price_cents]
+      customers: [id, display_name, phone_e164]
+      audit_logs: [occurred_at, actor_user_id, action, reason]
+    writes:
+      appointments: [status, notes, cancelled_at, cancel_reason, checked_in_at, completed_order_id]
+      appointment_services: [staff_id, duration_minutes, price_cents, status]
+      audit_logs: [appointment.update, appointment.cancel, appointment.check_in]
+    displays:
+      sections: [summary, customer, services, timeline, audit]
+    actions:
+      - id: edit
+        label: Edit
+        api: PATCH /api/appointments/:id
+      - id: check_in
+        label: Check in
+        api: PATCH /api/appointments/:id/status
+      - id: open_cashier
+        label: Open cashier
+        link: /cashier?appointment_id=:id
+      - id: cancel
+        label: Cancel
+        api: PATCH /api/appointments/:id/status
+        requires_reason: true
+    links:
+      - label: Customer profile
+        target: /customers/:customer_id
+      - label: Completed order
+        target: /orders/:completed_order_id
+
+  - id: cashier
+    route: /cashier
+    title: Cashier
+    permissions:
+      allow: [owner, area_manager, store_manager, cashier]
+    reads:
+      customers: [id, display_name, phone_e164]
+      services: [id, name, duration_minutes, base_price_cents, commission_eligible]
+      products: [id, name, sku, base_price_cents, commission_eligible]
+      member_cards: [id, customer_id, card_no, balance_cents, bonus_balance_cents, status]
+      payment_methods: [id, name, method_type, fee_bps, fixed_fee_cents, settlement_delay_days, is_card_deduction]
+      customer_value_lots: [card_id, lot_type, remaining_face_value_cents, remaining_net_basis_cents, remaining_units, gst_treatment, refund_basis]
+      appointments: [id, customer_id, status, start_at]
+      staff: [id, preferred_name, status]
+    writes:
+      orders: [store_id, customer_id, appointment_id, subtotal_cents, total_cents, paid_cents, status]
+      order_items: [order_id, item_type, service_id, product_id, staff_id, quantity, unit_price_cents, discount_cents, net_cents]
+      payments: [order_id, payment_method_id, card_id, amount_cents, reference_no, status]
+      card_transactions: [card_id, order_id, payment_id, txn_type, amount_cents, balance_after_cents]
+      payment_settlement_items: [payment_id, gross_cents, fee_bps, fee_cents, net_settlement_cents, expected_settlement_at, status]
+      customer_value_lots: [card_id, source_order_id, source_order_item_id, source_payment_id, source_lot_id, lot_type, face_value_cents, gross_paid_cents, net_received_cents, payment_fee_cents, total_units, remaining_face_value_cents, remaining_net_basis_cents, remaining_units, gst_treatment, refund_basis, origin_business_date, origin_gst_rate_bps]
+      customer_value_movements: [lot_id, movement_type, order_id, order_item_id, face_value_cents, net_basis_cents, units, balance_face_after_cents, balance_net_after_cents, units_after]
+      commission_entries: [order_id, order_item_id, staff_id, commission_cents, status]
+      audit_logs: [order.create, order.update, payment.create, card.spend]
+    displays:
+      sections: [customer_search, appointment_import, item_picker, cart, staff_assignment, discount_panel, member_card_panel, payment_panel, settlement_preview, value_lot_preview]
+    actions:
+      - id: add_service
+        label: Add service
+      - id: add_product
+        label: Add product
+      - id: apply_discount
+        label: Apply discount
+        may_require_approval: true
+      - id: take_payment
+        label: Take payment
+        api: POST /api/orders/:id/payments
+      - id: save_unpaid
+        label: Save unpaid
+        api: POST /api/orders
+      - id: close_bill
+        label: Close bill
+        api: POST /api/orders/:id/close
+      - id: print_receipt
+        label: Print/Share receipt
+        link: /orders/:id
+    api:
+      create_order: POST /api/orders
+      update_order: PATCH /api/orders/:id
+      add_payment: POST /api/orders/:id/payments
+      close_order: POST /api/orders/:id/close
+
+  - id: orders
+    route: /orders
+    title: Orders
+    permissions:
+      allow: [owner, area_manager, store_manager, cashier, accountant]
+    reads:
+      orders: [id, order_no, store_id, customer_id, business_date, total_cents, paid_cents, balance_due_cents, status]
+      payments: [order_id, payment_method_id, amount_cents, status]
+      customers: [id, display_name, phone_e164]
+      stores: [id, display_name]
+    displays:
+      filters: [date_range, store, status, payment_method, customer]
+      table_fields: [order_no, business_date, customer, total_cents, paid_cents, balance_due_cents, status]
+    actions:
+      - id: open_bill
+        label: Open bill
+        link: /orders/:id
+      - id: new_bill
+        label: New bill
+        link: /cashier
+      - id: export_csv
+        label: Export CSV
+        api: GET /api/orders/export
+    api:
+      read: GET /api/orders
+
+  - id: order_detail
+    route: /orders/:id
+    title: Order detail
+    permissions:
+      allow: [owner, area_manager, store_manager, cashier, accountant]
+      staff_read: own_commission_lines
+    reads:
+      orders: [id, order_no, store_id, customer_id, appointment_id, subtotal_cents, gst_cents, total_cents, paid_cents, status]
+      order_items: [id, item_type, description_snapshot, staff_id, quantity, unit_price_cents, discount_cents, net_cents, gst_cents]
+      payments: [id, payment_method_id, amount_cents, status, paid_at]
+      card_transactions: [id, card_id, txn_type, amount_cents, balance_after_cents]
+      payment_settlement_items: [payment_id, gross_cents, fee_cents, net_settlement_cents, expected_settlement_at, actual_settlement_at, status]
+      customer_value_lots: [id, card_id, lot_type, face_value_cents, gross_paid_cents, net_received_cents, remaining_face_value_cents, remaining_net_basis_cents, remaining_units, gst_treatment, refund_basis]
+      customer_value_movements: [lot_id, movement_type, order_id, order_item_id, refund_id, face_value_cents, net_basis_cents, units]
+      commission_entries: [staff_id, rule_id, base_amount_cents, commission_cents, status]
+      audit_logs: [occurred_at, actor_user_id, action, reason]
+    writes:
+      refunds: [order_id, payment_id, amount_cents, reason, status]
+      orders: [status, voided_at, voided_by, void_reason]
+      payments: [status, voided_at, void_reason]
+      customer_value_movements: [lot_id, movement_type, refund_id, face_value_cents, net_basis_cents, units, reason]
+      audit_logs: [order.void, order.refund, payment.void]
+    displays:
+      sections: [header, item_lines, payments, settlement_items, card_transactions, value_lots, commission_preview, refund_basis, audit_timeline]
+    actions:
+      - id: refund
+        label: Refund
+        api: POST /api/orders/:id/refund
+        requires_reason: true
+      - id: void
+        label: Void
+        api: POST /api/orders/:id/void
+        requires_reason: true
+      - id: print
+        label: Print
+      - id: edit_open_bill
+        label: Edit if open
+        link: /cashier?order_id=:id
+    links:
+      - label: Customer profile
+        target: /customers/:customer_id
+      - label: Appointment
+        target: /appointments/:appointment_id
+    api:
+      read: GET /api/orders/:id
+
+  - id: customers
+    route: /customers
+    title: Customers
+    permissions:
+      allow: [owner, area_manager, store_manager, cashier]
+      staff_access: pos_lookup_only
+    reads:
+      customers: [id, display_name, phone_e164, home_store_id, status, marketing_consent]
+      member_cards: [customer_id, balance_cents, status]
+      orders: [customer_id, closed_at, total_cents]
+    writes:
+      customers: [display_name, phone_e164, email, home_store_id, source, status]
+      audit_logs: [customer.create]
+    displays:
+      fields: [search, phone, name, home_store, card_balance, last_visit, total_spend, status]
+    actions:
+      - id: new_customer
+        label: New customer
+        api: POST /api/customers
+      - id: open_profile
+        label: Open profile
+        link: /customers/:id
+      - id: merge_duplicate
+        label: Merge duplicate
+        requires_role: [owner, area_manager, store_manager]
+    api:
+      read: GET /api/customers
+      create: POST /api/customers
+
+  - id: customer_detail
+    route: /customers/:id
+    title: Customer detail
+    permissions:
+      allow: [owner, area_manager, store_manager, cashier]
+    reads:
+      customers: [id, display_name, phone_e164, email, birthday, preferred_language, marketing_consent, notes]
+      customer_notes: [note_type, note, visibility, created_by, created_at]
+      appointments: [id, store_id, start_at, status]
+      orders: [id, order_no, business_date, total_cents, status]
+      member_cards: [id, card_no, balance_cents, bonus_balance_cents, status]
+      card_transactions: [id, txn_type, amount_cents, balance_after_cents, created_at]
+    writes:
+      customers: [display_name, phone_e164, email, birthday, marketing_consent, notes]
+      customer_notes: [customer_id, store_id, note_type, note, visibility]
+      member_cards: [customer_id, card_type_id, store_id, status]
+      card_transactions: [card_id, txn_type, amount_cents, reason]
+      audit_logs: [customer.update_sensitive, card.issue, card.adjust]
+    displays:
+      sections: [profile, notes, appointments, orders, cards, card_transactions]
+    actions:
+      - id: edit_profile
+        label: Edit profile
+        api: PATCH /api/customers/:id
+      - id: new_appointment
+        label: New appointment
+        link: /appointments/new?customer_id=:id
+      - id: open_cashier
+        label: Open cashier
+        link: /cashier?customer_id=:id
+      - id: issue_card
+        label: Issue card
+        api: POST /api/cards
+      - id: adjust_card_balance
+        label: Adjust card balance
+        api: POST /api/cards/:id/adjust
+        requires_role: [owner, area_manager, store_manager, accountant]
+        requires_reason: true
+    api:
+      read: GET /api/customers/:id
+      update: PATCH /api/customers/:id
+
+  - id: staff
+    route: /staff
+    title: Staff
+    permissions:
+      allow: [owner, area_manager, store_manager, payroll_admin, accountant]
+      accountant: read_only
+    reads:
+      staff: [id, staff_no, preferred_name, legal_name, nationality, residency_status, primary_store_id, status]
+      staff_store_assignments: [staff_id, store_id, role_title, is_primary]
+      staff_work_passes: [staff_id, pass_type, expires_at, mom_status, levy_skill_tier]
+      staff_employment_terms: [staff_id, employment_type, pay_type, cpf_status]
+    displays:
+      table_fields: [staff_no, preferred_name, store, role_title, status, nationality, pass_type, pass_expiry, cpf_status]
+    actions:
+      - id: new_staff
+        label: New staff
+        api: POST /api/staff
+        requires_role: [owner, area_manager, payroll_admin]
+      - id: open_profile
+        label: Open profile
+        link: /staff/:id
+      - id: export
+        label: Export
+        api: GET /api/staff/export
+    api:
+      read: GET /api/staff
+
+  - id: staff_detail
+    route: /staff/:id
+    title: Staff detail
+    permissions:
+      allow: [owner, area_manager, payroll_admin]
+      store_manager: limited_non_payroll_fields
+      staff_read: own_limited_profile
+      accountant: finance_read
+    reads:
+      staff: [id, staff_no, preferred_name, legal_name, nationality, residency_status, phone_e164, status, joined_at, left_at]
+      staff_employment_terms: [employment_type, pay_type, basic_salary_cents, hourly_rate_cents, cpf_status, effective_from, effective_to]
+      staff_work_passes: [pass_type, sector, levy_type, levy_skill_tier, issued_at, expires_at, mom_status]
+      staff_store_assignments: [store_id, role_title, is_primary, effective_from, effective_to]
+      attendance_days: [work_date, status, worked_minutes, late_minutes, ot_minutes]
+      commission_entries: [business_date, commission_cents, status]
+      payroll_items: [payroll_run_id, gross_pay_cents, net_pay_cents, status]
+      audit_logs: [occurred_at, action, reason]
+    writes:
+      staff: [preferred_name, phone_e164, email, status, notes]
+      staff_employment_terms: [basic_salary_cents, hourly_rate_cents, cpf_status, effective_from, effective_to]
+      staff_work_passes: [pass_type, sector, levy_type, levy_skill_tier, issued_at, expires_at]
+      staff_store_assignments: [store_id, role_title, effective_from, effective_to]
+      audit_logs: [staff.update_sensitive, work_pass.update, employment_terms.create]
+    displays:
+      sections: [profile, employment_terms, work_pass, store_assignments, attendance, commission, payroll_history, audit]
+    actions:
+      - id: edit_profile
+        label: Edit profile
+        api: PATCH /api/staff/:id
+      - id: add_employment_term
+        label: Add employment term
+        api: POST /api/staff/:id/terms
+        requires_role: [owner, payroll_admin]
+      - id: add_work_pass
+        label: Add work pass
+        api: POST /api/staff/:id/work-passes
+        requires_role: [owner, payroll_admin]
+      - id: deactivate
+        label: Deactivate
+        api: POST /api/staff/:id/deactivate
+        requires_reason: true
+    api:
+      read: GET /api/staff/:id
+      update: PATCH /api/staff/:id
+
+  - id: attendance
+    route: /attendance
+    title: Attendance
+    permissions:
+      allow: [owner, area_manager, store_manager, payroll_admin]
+      staff_read: own_attendance
+    reads:
+      attendance_logs: [staff_id, store_id, event_type, event_at, source, voided_at]
+      attendance_days: [staff_id, store_id, work_date, scheduled_minutes, worked_minutes, late_minutes, early_leave_minutes, ot_minutes, status]
+      staff_shifts: [staff_id, store_id, shift_date, start_at, end_at]
+      leave_requests: [staff_id, leave_type, start_at, end_at, status]
+    writes:
+      attendance_logs: [voided_at, voided_by, void_reason]
+      attendance_days: [worked_minutes, late_minutes, early_leave_minutes, ot_minutes, status, calc_json]
+      leave_requests: [status, approved_by, approved_at]
+      audit_logs: [attendance.fix, attendance.approve_ot, leave.approve]
+    displays:
+      grid_fields: [staff, shift, clock_in, clock_out, late, early_leave, ot, incomplete]
+    actions:
+      - id: fix_clock
+        label: Fix clock
+        api: POST /api/attendance/fix
+        requires_reason: true
+      - id: approve_ot
+        label: Approve OT
+        api: POST /api/attendance/approve
+      - id: approve_unpaid_leave
+        label: Approve unpaid leave
+        api: POST /api/attendance/approve
+      - id: export
+        label: Export
+        api: GET /api/attendance/export
+    api:
+      read: GET /api/attendance
+
+  - id: mobile_clock
+    route: /m/clock
+    title: Mobile clock
+    store_scope_required: false
+    permissions:
+      allow: [staff, cashier, store_manager, area_manager, owner]
+      own_account_only: true
+    reads:
+      attendance_logs: [staff_id, store_id, event_type, event_at]
+      staff_shifts: [staff_id, store_id, shift_date, start_at, end_at]
+      staff_store_assignments: [staff_id, store_id]
+    writes:
+      attendance_logs: [staff_id, store_id, event_type, event_at, source, device_id, lat, lng, photo_key]
+      audit_logs: [attendance.clock]
+    displays:
+      fields: [current_user, assigned_store, current_status, last_clock_event, today_shift]
+    actions:
+      - id: clock_in
+        label: Clock in
+        api: POST /api/mobile/clock
+      - id: clock_out
+        label: Clock out
+        api: POST /api/mobile/clock
+      - id: start_break
+        label: Start break
+        api: POST /api/mobile/clock
+      - id: end_break
+        label: End break
+        api: POST /api/mobile/clock
+
+  - id: commission
+    route: /commission
+    title: Commission
+    permissions:
+      allow: [owner, area_manager, payroll_admin]
+      staff_read: own_commission
+    reads:
+      commission_entries: [id, order_id, order_item_id, staff_id, store_id, business_date, rule_id, base_amount_cents, commission_cents, status]
+      commission_rules: [id, name, rule_type, rate_bps, fixed_amount_cents]
+      orders: [id, order_no, business_date, status]
+      order_items: [id, description_snapshot, net_cents]
+    writes:
+      commission_entries: [commission_cents, status, payroll_run_id, calc_json]
+      audit_logs: [commission.recalculate, commission.approve]
+    displays:
+      filters: [period, store, staff, status]
+      table_fields: [business_date, staff, order, rule, base_amount_cents, commission_cents, status]
+    actions:
+      - id: recalculate_open_period
+        label: Recalculate open period
+        api: POST /api/commission/recalculate
+      - id: approve
+        label: Approve
+        api: POST /api/commission/approve
+      - id: export
+        label: Export
+        api: GET /api/commission/export
+    links:
+      - label: Open order
+        target: /orders/:order_id
+    api:
+      read: GET /api/commission
+
+  - id: payroll
+    route: /payroll
+    title: Payroll
+    permissions:
+      allow: [owner, payroll_admin, accountant]
+      accountant: read_export
+    reads:
+      payroll_runs: [id, entity_id, store_id, period_start, period_end, status, gross_cents, net_pay_cents, company_cost_cents, quota_credit_cents, quota_consumption_cost_cents, actual_staff_cost_cents]
+      payroll_items: [payroll_run_id, staff_id, gross_pay_cents, net_pay_cents, company_cost_cents, actual_staff_cost_cents, status]
+    writes:
+      payroll_runs: [entity_id, store_id, period_start, period_end, status, rule_version_ids_json]
+      audit_logs: [payroll.create_run]
+    displays:
+      table_fields: [entity, store, period, status, gross_cents, net_pay_cents, cpf, sdl, levy, company_cost_cents, quota_credit_cents, quota_consumption_cost_cents, actual_staff_cost_cents]
+    actions:
+      - id: new_payroll_run
+        label: New payroll run
+        api: POST /api/payroll/runs
+        requires_role: [owner, payroll_admin]
+      - id: open_run
+        label: Open run
+        link: /payroll/:id
+      - id: export_bank_file
+        label: Export bank file
+        api: GET /api/payroll/runs/:id/export-bank
+      - id: export_cpf_sdl
+        label: Export CPF/SDL
+        api: GET /api/payroll/runs/:id/export-cpf-sdl
+    api:
+      read: GET /api/payroll/runs
+
+  - id: payroll_detail
+    route: /payroll/:id
+    title: Payroll run detail
+    permissions:
+      allow: [owner, payroll_admin, accountant]
+      staff_read: own_paid_payslip_only
+    reads:
+      payroll_runs: [id, entity_id, store_id, period_start, period_end, status, rule_version_ids_json]
+      payroll_items: [id, staff_id, basic_pay_cents, ot_pay_cents, commission_cents, gross_pay_cents, employee_cpf_cents, employer_cpf_cents, sdl_cents, foreign_worker_levy_cents, net_pay_cents, company_cost_cents, quota_generated_units_bps, quota_consumed_units_bps, quota_credit_cents, quota_consumption_cost_cents, actual_staff_cost_cents, status]
+      payroll_adjustments: [staff_id, amount_cents, reason, status]
+      cpf_calculations: [staff_id, cpf_status, age_band, total_cpf_cents, employee_cpf_cents, employer_cpf_cents]
+      sdl_calculations: [staff_id, wage_cents, payable_sdl_cents]
+      levy_calculations: [staff_id, pass_type, tier, skill_tier, payable_levy_cents]
+      audit_logs: [occurred_at, action, reason]
+    writes:
+      payroll_runs: [status, approved_by, approved_at, paid_at, locked_at]
+      payroll_items: [status]
+      payroll_adjustments: [staff_id, amount_cents, reason, status]
+      audit_logs: [payroll.recalculate, payroll.adjust, payroll.approve, payroll.lock, payroll.mark_paid]
+    displays:
+      sections: [summary, staff_payslip_rows, owner_actual_cost_rows, attendance_summary, commission_summary, statutory_summary, warnings, audit]
+    actions:
+      - id: recalculate_draft
+        label: Recalculate draft
+        api: POST /api/payroll/runs/:id/recalculate
+        requires_role: [owner, payroll_admin]
+      - id: add_adjustment
+        label: Add adjustment
+        api: POST /api/payroll/runs/:id/adjustments
+        requires_reason: true
+      - id: approve
+        label: Approve
+        api: POST /api/payroll/runs/:id/approve
+        requires_role: [owner]
+      - id: lock
+        label: Lock
+        api: POST /api/payroll/runs/:id/lock
+        requires_role: [owner]
+      - id: mark_paid
+        label: Mark paid
+        api: POST /api/payroll/runs/:id/mark-paid
+    api:
+      read: GET /api/payroll/runs/:id
+
+  - id: reports_daily
+    route: /reports/daily
+    title: Daily report
+    permissions:
+      allow: [owner, area_manager, store_manager, accountant]
+    reads:
+      orders: [store_id, business_date, gross_cents, total_cents, status]
+      order_items: [order_id, gross_cents, discount_cents, net_cents, gst_cents]
+      payments: [order_id, payment_method_id, amount_cents, status]
+      refunds: [order_id, amount_cents, status]
+      card_transactions: [store_id, txn_type, amount_cents]
+      payment_settlement_items: [payment_id, gross_cents, fee_cents, net_settlement_cents, status]
+      customer_value_movements: [lot_id, movement_type, face_value_cents, net_basis_cents]
+      appointments: [store_id, start_at, status]
+      attendance_days: [store_id, work_date, staff_id, status]
+    displays:
+      sections: [sales_by_store, payments, unpaid_bills, refunds, card_topups, appointments, staff_clock_summary]
+    actions:
+      - id: export_csv
+        label: Export CSV
+        api: GET /api/reports/daily/export
+      - id: print
+        label: Print
+    links:
+      - label: Open bill
+        target: /orders/:id
+      - label: Open staff
+        target: /staff/:id
+    api:
+      read: GET /api/reports/daily
+
+  - id: reports_revenue
+    route: /reports/revenue
+    title: Revenue report
+    permissions:
+      allow: [owner, area_manager, store_manager, accountant]
+    reads:
+      orders: [store_id, business_date, status, total_cents]
+      order_items: [item_type, service_id, product_id, staff_id, net_cents, gst_cents]
+      payments: [payment_method_id, amount_cents, status]
+      payment_settlement_items: [payment_id, fee_cents, net_settlement_cents, status]
+      customer_value_lots: [lot_type, face_value_cents, net_received_cents, remaining_face_value_cents, remaining_net_basis_cents, gst_treatment]
+      services: [id, category_id, name]
+      products: [id, category_id, name]
+      staff: [id, preferred_name]
+    displays:
+      dimensions: [date, store, category, service, staff, payment_method]
+      metrics: [gross_sales, discounts, net_sales, gst, payments]
+    actions:
+      - id: export_csv
+        label: Export CSV
+        api: GET /api/reports/revenue/export
+    links:
+      - label: Drill down to bills
+        target: /orders
+    api:
+      read: GET /api/reports/revenue
+
+  - id: reports_payroll
+    route: /reports/payroll
+    title: Payroll report
+    permissions:
+      allow: [owner, payroll_admin, accountant]
+    reads:
+      payroll_runs: [entity_id, store_id, period_start, period_end, status]
+      payroll_items: [staff_id, gross_pay_cents, net_pay_cents, company_cost_cents, quota_credit_cents, quota_consumption_cost_cents, actual_staff_cost_cents]
+      cpf_calculations: [staff_id, employee_cpf_cents, employer_cpf_cents]
+      sdl_calculations: [staff_id, payable_sdl_cents]
+      levy_calculations: [staff_id, payable_levy_cents]
+      commission_entries: [staff_id, commission_cents]
+    displays:
+      dimensions: [entity, store, staff, period]
+      metrics: [gross_pay, net_pay, cpf, sdl, levy, commission, ot, company_cost, quota_credit, quota_consumption_cost, actual_staff_cost]
+    actions:
+      - id: export
+        label: Export
+        api: GET /api/reports/payroll/export
+    links:
+      - label: Open payroll run
+        target: /payroll/:id
+      - label: Open staff
+        target: /staff/:id
+    api:
+      read: GET /api/reports/payroll
+
+  - id: reports_audit
+    route: /reports/audit
+    title: Audit report
+    permissions:
+      allow: [owner, accountant]
+      payroll_admin_scope: payroll_subjects_only
+    reads:
+      audit_logs: [occurred_at, actor_user_id, actor_role, action, subject_type, subject_id, entity_id, store_id, reason]
+    displays:
+      filters: [actor, action, subject_type, store, date_range]
+      table_fields: [occurred_at, actor, action, subject, store, reason]
+    actions:
+      - id: export
+        label: Export
+        api: GET /api/audit/export
+    links:
+      - label: Open subject
+        target: dynamic_subject_route
+    api:
+      read: GET /api/audit
+
+  - id: settings_stores
+    route: /settings/stores
+    title: Store settings
+    permissions:
+      allow: [owner]
+      area_manager: limited
+      accountant: read_only
+    reads:
+      entities: [id, uen, legal_name, gst_registered, gst_number]
+      stores: [id, entity_id, display_name, address_line1, postal_code, status]
+      store_opening_hours: [store_id, weekday, open_time, close_time, is_closed]
+      store_holidays: [store_id, holiday_date, is_closed, open_time, close_time]
+    writes:
+      entities: [uen, legal_name, gst_registered, gst_number, status]
+      stores: [entity_id, display_name, address_line1, postal_code, status, opened_at, closed_at]
+      store_opening_hours: [weekday, open_time, close_time, is_closed]
+      store_holidays: [holiday_date, is_closed, open_time, close_time]
+      audit_logs: [settings.change]
+    actions:
+      - id: new_store
+        label: New store
+        api: POST /api/settings/stores
+      - id: edit
+        label: Edit
+        api: PATCH /api/settings/stores/:id
+      - id: close_store
+        label: Close store
+        api: POST /api/settings/stores/:id/close
+        requires_reason: true
+
+  - id: settings_users
+    route: /settings/users
+    title: User settings
+    permissions:
+      allow: [owner]
+      area_manager: request_only
+    reads:
+      users: [id, login_name, display_name, phone_e164, email, status, last_login_at]
+      user_roles: [user_id, role, scope_type, scope_id]
+      user_store_access: [user_id, store_id, access_level]
+    writes:
+      users: [login_name, display_name, phone_e164, email, status, password_hash]
+      user_roles: [user_id, role, scope_type, scope_id]
+      user_store_access: [user_id, store_id, access_level, can_pos, can_manage_appointments, can_manage_staff, can_view_reports, can_run_payroll]
+      audit_logs: [auth.password_reset, auth.role_changed]
+    actions:
+      - id: new_user
+        label: New user
+        api: POST /api/users
+      - id: reset_password
+        label: Reset password
+        api: POST /api/users/:id/reset-password
+      - id: lock_unlock
+        label: Lock/unlock
+        api: PATCH /api/users/:id
+      - id: assign_stores
+        label: Assign stores
+        api: PATCH /api/users/:id/store-access
+
+  - id: settings_catalog
+    route: /settings/catalog
+    title: Catalog settings
+    permissions:
+      allow: [owner, area_manager]
+      store_manager: assigned_store_if_local_prices_enabled
+    reads:
+      service_categories: [id, parent_id, name, sort_order, is_active]
+      services: [id, category_id, code, name, duration_minutes, base_price_cents, commission_eligible, is_active]
+      products: [id, category_id, sku, name, base_price_cents, cost_cents, commission_eligible, track_stock, is_active]
+    writes:
+      service_categories: [parent_id, name, sort_order, is_active]
+      services: [category_id, code, name, duration_minutes, base_price_cents, gst_mode, commission_eligible, is_active]
+      products: [category_id, sku, name, base_price_cents, cost_cents, gst_mode, commission_eligible, track_stock, is_active]
+      audit_logs: [settings.change]
+    actions:
+      - id: new_service
+        label: New service
+        api: POST /api/catalog/services
+      - id: new_product
+        label: New product
+        api: POST /api/catalog/products
+      - id: deactivate
+        label: Deactivate
+        api: PATCH /api/catalog/:id
+
+  - id: settings_commission
+    route: /settings/commission
+    title: Commission settings
+    permissions:
+      allow: [owner, payroll_admin]
+      accountant: read_only
+    reads:
+      commission_rules: [id, name, scope_type, scope_id, item_type, rule_type, rate_bps, fixed_amount_cents, effective_from, effective_to, is_active]
+    writes:
+      commission_rules: [name, scope_type, scope_id, item_type, service_id, product_id, rule_type, rate_bps, fixed_amount_cents, effective_from, effective_to, is_active]
+      audit_logs: [commission.rule_change]
+    actions:
+      - id: new_rule
+        label: New rule
+        api: POST /api/settings/commission-rules
+      - id: duplicate
+        label: Duplicate
+        api: POST /api/settings/commission-rules/:id/duplicate
+      - id: end_rule
+        label: End rule
+        api: PATCH /api/settings/commission-rules/:id
+      - id: test_calculation
+        label: Test calculation
+        api: POST /api/settings/commission-rules/test
+
+  - id: settings_payroll
+    route: /settings/payroll
+    title: Payroll settings
+    permissions:
+      allow: [owner, payroll_admin]
+      accountant: read_only
+    reads:
+      payroll_rule_versions: [id, country, rule_type, name, version, effective_from, effective_to, source_url]
+      settings: [key, scope_type, scope_id, value_json]
+    writes:
+      payroll_rule_versions: [country, rule_type, name, version, effective_from, effective_to, source_url, rules_json]
+      settings: [key, scope_type, scope_id, value_json]
+      audit_logs: [settings.change]
+    actions:
+      - id: new_rule_version
+        label: New rule version
+        api: POST /api/settings/payroll-rules
+      - id: retire_version
+        label: Retire version
+        api: PATCH /api/settings/payroll-rules/:id
+      - id: test_staff_calculation
+        label: Test staff calculation
+        api: POST /api/settings/payroll-rules/test
+      - id: test_actual_staff_cost
+        label: Test actual staff cost
+        api: POST /api/settings/payroll-rules/test
+
+  - id: settings_payment_methods
+    route: /settings/payment-methods
+    title: Payment method settings
+    permissions:
+      allow: [owner, accountant]
+    reads:
+      payment_methods: [id, name, method_type, settlement_entity_id, fee_bps, is_card_deduction, is_active, sort_order]
+    writes:
+      payment_methods: [name, method_type, settlement_entity_id, fee_bps, is_card_deduction, is_active, sort_order]
+      audit_logs: [settings.change]
+    actions:
+      - id: new_payment_method
+        label: New payment method
+        api: POST /api/settings/payment-methods
+      - id: edit
+        label: Edit
+        api: PATCH /api/settings/payment-methods/:id
+      - id: deactivate
+        label: Deactivate
+        api: PATCH /api/settings/payment-methods/:id
+
+deferred_pages:
+  - /wa
+  - /wa/broadcast
+  - /wa/history
+  - /wa/templates
+  - /complaints
+  - /complaints/sla
+  - /share
+  - /reports/rfm
+  - /c

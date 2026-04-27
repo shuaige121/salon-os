@@ -17,18 +17,24 @@
     "inventory": "库存",
     "bills": "单据",
     "schemes": "方案",
+    "wa": "微信/WA",
+    "complaints": "投诉",
     "notify": "通知",
     "share": "共享",
-    "settings": "设置"
+    "settings": "设置",
+    "admin": "管理中心"
   },
   "login": {
-    "title": "早上好",
-    "subtitle": "登录 Salon OS 管理你的店",
-    "mobile": "手机号",
-    "mobilePlaceholder": "+65 9xxx xxxx",
+    "title": "欢迎回来",
+    "subtitle": "集团管理控制台",
+    "account": "账号",
+    "accountPlaceholder": "员工编号 · 手机号 · 邮箱",
     "password": "密码",
-    "submit": "登录",
-    "hint": "Demo 模式：任意密码都可登录 · 手机号前缀决定角色"
+    "submit": "登 录",
+    "submitting": "登录中…",
+    "welcome": "欢迎",
+    "networkError": "网络错误 · 请检查连接后重试",
+    "hint": "使用管理员分配的账号登录 · 忘记密码请联系老板"
   },
   "dashboard": {
     "greeting": "早上好",
@@ -40,7 +46,20 @@
       "cardLiability": "卡金负债",
       "stores": "在营门店",
       "todayRevenue": "今日营收",
-      "activeStaff": "在班员工"
+      "activeStaff": "在班员工",
+      "membersTotal": "会员总数",
+      "membersActive30d": "30 天活跃",
+      "ordersToday": "今日订单",
+      "ordersThisMonth": "本月订单",
+      "revenueToday": "今日营收",
+      "revenueThisMonth": "本月营收"
+    },
+    "stateLabels": {
+      "liveLabel": "实时",
+      "empty": "暂无数据",
+      "errorTitle": "无法加载数据",
+      "errorGeneric": "获取最新数据时出错。",
+      "retry": "重试"
     }
   },
   "cashier": {
@@ -175,6 +194,222 @@
     "toast": {
       "cartEmpty": "购物车为空 · 请先添加项目",
       "paid": "已收款 · 单号 {sn}"
+    },
+    "discount": {
+      "title": "申请折扣",
+      "subtitle": "按阈值路由审批",
+      "grossLabel": "当前合计",
+      "mode": {
+        "pct": "百分比",
+        "cents": "金额（SGD）"
+      },
+      "field": {
+        "pctValue": "折扣 %",
+        "centsValue": "折扣金额",
+        "maxCap": "上限 {max}",
+        "reason": "理由",
+        "reasonPlaceholder": "简短业务说明（≥ 4 字符）",
+        "reasonHint": "必填 · 审批人与审计会看到"
+      },
+      "preview": {
+        "discount": "折扣",
+        "netTotal": "税后合计",
+        "routedTo": "路由至 {role}"
+      },
+      "thresholdGuide": {
+        "title": "审批阈值"
+      },
+      "role": {
+        "manager": "店长",
+        "finance": "财务",
+        "boss": "老板"
+      },
+      "action": {
+        "cancel": "取消",
+        "submit": "提交申请",
+        "back": "返回"
+      },
+      "tab": {
+        "apply": "申请",
+        "history": "我的申请"
+      },
+      "pending": {
+        "title": "待审批",
+        "routed": "已路由至 {role}",
+        "waiting": "等待中",
+        "discount": "折扣",
+        "net": "税后"
+      },
+      "history": {
+        "empty": "暂无申请",
+        "loading": "加载中…",
+        "errorTitle": "加载失败",
+        "errorGeneric": "请稍后再试",
+        "waiting": "等待中",
+        "by": "由 {name} 申请",
+        "resolvedBy": "由 {name} 审批",
+        "status": {
+          "pending": "待审批",
+          "approved": "已批准",
+          "rejected": "已拒绝"
+        }
+      },
+      "toast": {
+        "submitted": "已提交 · 路由至 {role}",
+        "submitError": "提交失败"
+      }
+    },
+    "couponRedeem": {
+      "title": "核销优惠券",
+      "subtitle": "核验顾客券码后应用到当前订单",
+      "orderTotal": "订单总额",
+      "field": {
+        "code": "优惠券码",
+        "hint": "格式：CPN-XXXXXX"
+      },
+      "kind": {
+        "discount": "折扣券",
+        "voucher": "代金券",
+        "project": "项目券"
+      },
+      "error": {
+        "invalidFormat": "请输入正确的优惠券码，例如 CPN-XXXXXX。",
+        "notFound": "未找到此优惠券。",
+        "alreadyRedeemed": "此优惠券已核销。",
+        "expired": "此优惠券已过期。",
+        "belowThreshold": "订单总额需满 {min} 才可使用此券。"
+      },
+      "preview": {
+        "discount": "优惠",
+        "netTotal": "新合计",
+        "validTo": "有效期至",
+        "freeService": "免费项目",
+        "projectNote": "{name} 是项目券，请先记录免费服务再结账。"
+      },
+      "action": {
+        "lookup": "查询",
+        "cancel": "取消",
+        "apply": "应用",
+        "back": "返回"
+      },
+      "success": {
+        "title": "优惠券已应用",
+        "discount": "优惠",
+        "newTotal": "新合计",
+        "done": "完成"
+      },
+      "demo": {
+        "title": "测试券码",
+        "code1": "新客折扣券",
+        "code2": "$50 生日代金券",
+        "code3": "免费剪发项目券",
+        "code4": "已核销",
+        "code5": "已过期"
+      },
+      "toast": {
+        "applied": "已应用优惠券 {code}"
+      }
+    },
+    "giftRedeem": {
+      "title": "核销礼品",
+      "subtitle": "核验礼品券码并记录积分扣减",
+      "field": {
+        "code": "礼品券码",
+        "hint": "格式：GFT-XXXXXX"
+      },
+      "badge": {
+        "gift": "礼品"
+      },
+      "error": {
+        "invalidFormat": "请输入正确的礼品券码，例如 GFT-XXXXXX。",
+        "notFound": "未找到此礼品券码。",
+        "alreadyRedeemed": "此礼品已核销。",
+        "expired": "此礼品已过期。",
+        "outOfStock": "此礼品已无库存。"
+      },
+      "preview": {
+        "value": "价值",
+        "points": "积分",
+        "stock": "库存",
+        "validTo": "有效期至",
+        "stockLow": "库存偏低：剩余 {n} 件"
+      },
+      "action": {
+        "lookup": "查询",
+        "cancel": "取消",
+        "confirm": "确认核销",
+        "back": "返回"
+      },
+      "success": {
+        "title": "礼品已核销",
+        "value": "价值",
+        "pointsDeducted": "扣减积分",
+        "done": "完成"
+      },
+      "demo": {
+        "title": "测试券码",
+        "code1": "精油护理套装",
+        "code2": "丝巾礼盒",
+        "code3": "定制梳子",
+        "code4": "已核销",
+        "code5": "已过期"
+      },
+      "toast": {
+        "confirmed": "已核销 {name}"
+      }
+    }
+  },
+  "approvals": {
+    "title": "审批中心",
+    "subtitle": "待你决策的折扣申请",
+    "tab": {
+      "pending": "待审批",
+      "approved": "已批准",
+      "rejected": "已拒绝"
+    },
+    "status": {
+      "pending": "待审批",
+      "approved": "已批准",
+      "rejected": "已拒绝"
+    },
+    "role": {
+      "manager": "店长",
+      "finance": "财务",
+      "boss": "老板"
+    },
+    "detail": {
+      "requester": "申请人",
+      "storeId": "门店",
+      "discount": "折扣",
+      "routedTo": "路由至"
+    },
+    "action": {
+      "approve": "批准",
+      "reject": "拒绝"
+    },
+    "rejectDialog": {
+      "title": "拒绝折扣申请",
+      "description": "留言说明原因，便于收银员理解。",
+      "placeholder": "拒绝理由（可选）",
+      "cancel": "取消",
+      "confirm": "拒绝申请"
+    },
+    "noReason": "（未填写理由）",
+    "decidedBy": "由 {name} 决策",
+    "empty": {
+      "pending": "暂无需要你决策的申请",
+      "approved": "暂无已批准的申请",
+      "rejected": "暂无已拒绝的申请"
+    },
+    "loading": "加载申请中…",
+    "errorTitle": "加载失败",
+    "errorGeneric": "请稍后再试",
+    "retry": "重试",
+    "toast": {
+      "approved": "已批准",
+      "approveError": "批准失败",
+      "rejected": "已拒绝",
+      "rejectError": "拒绝失败"
     }
   },
   "schemes": {
@@ -417,6 +652,15 @@
     "permDeniedHint": "请联系店长或财务查看此字段",
     "ltvLocked": "LTV 需财务权限",
     "back": "返回会员列表",
+    "state": {
+      "empty": "暂无会员",
+      "errorTitle": "无法加载会员",
+      "errorDefault": "服务器返回错误 — 请稍后重试。",
+      "retry": "重试",
+      "prev": "上一页",
+      "next": "下一页",
+      "pageOf": "第 {page} / {total} 页"
+    },
     "columns": {
       "name": "姓名",
       "mobile": "手机",
@@ -425,7 +669,9 @@
       "consume": "消费次数",
       "lastVisit": "最后消费",
       "rfm": "RFM 分群",
-      "action": "操作"
+      "action": "操作",
+      "joinDate": "加入日期",
+      "totalSpent": "累计消费"
     },
     "rfm": {
       "Champion": "冠军",
@@ -536,6 +782,45 @@
     "welcome": "员工工作台",
     "clock": "打卡",
     "clockSub": "扫 QR · 开启今天"
+  },
+  "employees": {
+    "title": "员工",
+    "search": "搜索姓名 / 工号 / 手机",
+    "searchShort": "搜索",
+    "clearFilters": "清空筛选",
+    "loaded": "已加载 {count} 条",
+    "total": "共 {total} 条",
+    "columns": {
+      "code": "工号",
+      "phone": "手机",
+      "store": "归属店",
+      "title": "岗位",
+      "status": "状态"
+    },
+    "state": {
+      "all": "全部",
+      "active": "在职",
+      "inactive": "非在职",
+      "resigned": "已离职",
+      "dismissed": "已解雇",
+      "archived": "已归档",
+      "ghost": "影子账号",
+      "empty": "暂无员工",
+      "errorTitle": "无法加载员工",
+      "errorDefault": "服务器返回错误 — 请稍后重试。",
+      "retry": "重试",
+      "prev": "上一页",
+      "next": "下一页",
+      "pageOf": "第 {page} / {total} 页"
+    },
+    "flags": {
+      "needsReview": "需核对",
+      "needsReviewHint": "仅显示由订单自动推断出来的占位员工。",
+      "ghost": "影子",
+      "ghostHint": "由订单名称自动推断的占位记录，尚未与真实员工档案关联。",
+      "ghostOnly": "仅占位",
+      "showAll": "显示全部"
+    }
   },
   "staff": {
     "title": "员工",
@@ -721,18 +1006,35 @@
     "placeholder": "Dan Hana 客户查询入口"
   },
   "topbar": {
-    "tenant": "new gen101-企业",
-    "switch": "切换企业 / 门店",
-    "theme": "主题"
+    "theme": "主题",
+    "skin": "主题皮肤",
+    "skinMenu": "选择主题皮肤",
+    "roles": {
+      "boss": "老板",
+      "finance": "财务",
+      "manager": "店长",
+      "staff": "员工",
+      "customer": "顾客"
+    },
+    "store": {
+      "all": "全部门店",
+      "label": "门店"
+    }
   },
   "sidebar": {
     "collapse": "收起",
     "expand": "展开",
-    "langSwitch": "切换语言"
+    "langSwitch": "切换语言",
+    "tenantName": "Dan Hana Group",
+    "storeCount": "{count} 家门店",
+    "storeCountLoading": "…",
+    "footerLine": "{tenant} · {stores}"
   },
   "bills": {
     "title": "单据",
-    "subtitle": "全部类型单据 · 500 条 demo 数据",
+    "subtitle": "全部类型单据",
+    "subtitleCount": "全部类型单据 · 共 {total} 条",
+    "subtitleLoading": "全部类型单据 · 加载中…",
     "tabs": {
       "all": "全部",
       "consume": "消费",
@@ -786,6 +1088,13 @@
       "showing": "共 {count} 条 · 第 {page} 页",
       "perPage": "每页"
     },
+    "state": {
+      "errorTitle": "加载单据失败",
+      "errorDefault": "订单服务返回错误，请稍后重试。",
+      "retry": "重试",
+      "pageOf": "第 {page} / {total} 页",
+      "loading": "正在加载单据…"
+    },
     "detail": {
       "title": "订单详情",
       "customer": "顾客",
@@ -806,17 +1115,85 @@
       "refundOf": "退款关联原单",
       "backToList": "返回列表",
       "notFound": "未找到该订单",
-      "totalAmount": "合计"
+      "totalAmount": "合计",
+      "businessDate": "营业日（SGT）",
+      "transactionAt": "交易时间（UTC）"
+    },
+    "refund": {
+      "button": "退款",
+      "dialogTitle": "创建退款单",
+      "dialogDescription": "此操作会生成一条新的退款单，关联原单 {sn}，并记入审计日志。不可撤销。",
+      "amountLabel": "退款金额（S$）",
+      "amountHint": "最多不超过原单金额 {max}",
+      "fullRefund": "全额退款",
+      "reasonLabel": "退款原因",
+      "reasonPlaceholder": "请选择退款原因",
+      "reasonOptions": {
+        "customer_unhappy": "顾客不满意（服务 / 效果）",
+        "staff_error": "员工操作失误",
+        "duplicate_charge": "重复收费",
+        "wrong_service": "错误项目",
+        "system_error": "系统 / 软件错误",
+        "other": "其他原因（请详述）"
+      },
+      "notesLabel": "备注（可选）",
+      "notesPlaceholder": "补充说明 / 上下文 / 审批备注",
+      "notesHint": "原因需至少 10 个字符",
+      "approverLabel": "复核人 ID（可选，≥$500 建议双签）",
+      "approverPlaceholder": "留空表示不走双签流程",
+      "cancel": "取消",
+      "submit": "确认退款",
+      "submitting": "提交中…",
+      "successToast": "退款单 {sn} 已创建（{amount}）",
+      "errors": {
+        "NOT_FOUND": "原单不存在或已删除",
+        "ROLE_FORBIDDEN": "您的角色无权创建退款",
+        "SCOPE_MISMATCH": "您无权处理此门店的订单",
+        "ALREADY_REFUNDED": "该订单已有退款记录",
+        "AMOUNT_EXCEEDS_TOTAL": "退款金额不能超过原单总额",
+        "INVALID_AMOUNT": "退款金额必须为正数",
+        "INVALID_REASON": "请填写退款原因（至少 10 个字符）",
+        "NOT_REFUNDABLE": "此订单无法退款（状态：{status}）",
+        "INTERNAL": "服务器错误，请稍后重试",
+        "UNAUTHORIZED": "会话已过期，请重新登录",
+        "default": "退款失败：{message}"
+      }
     }
   },
   "reports": {
     "title": "报表",
-    "subtitle": "员工利润 · RFM · 店 P&L · 审计",
+    "subtitle": "收入 · P&L · 会员 · 员工 · GST 合规",
     "menu": {
+      "group_revenue": "收入",
+      "group_pnl": "P&L",
+      "group_customers": "客户",
+      "group_staff": "员工",
+      "group_compliance": "合规",
       "pnl": "员工 P&L",
       "rfm": "RFM 分群",
       "storePnl": "店 P&L",
-      "audit": "审计发现"
+      "audit": "审计发现",
+      "revenueOverview": "收入总览",
+      "revenueDaily": "日营收",
+      "revenueMonthly": "月营收",
+      "revenueByStore": "按门店",
+      "revenueByService": "按服务",
+      "revenueByStaff": "按员工",
+      "paymentMethods": "支付方式",
+      "topup": "充值 & 合同负债",
+      "entityPnl": "法人 P&L",
+      "monthlyPnl": "月度 P&L",
+      "customerOverview": "会员总览",
+      "retention": "留存分析",
+      "memberBalance": "卡余额",
+      "commission": "佣金报表",
+      "attendance": "考勤报表",
+      "payroll": "薪资报表",
+      "performance": "KPI 排行",
+      "gst": "GST 明细",
+      "gstF5": "GST F5 草稿",
+      "cpf": "CPF 提交",
+      "ir8a": "IR8A / AIS"
     },
     "pnl": {
       "title": "员工 P&L (3 年估算)",
@@ -853,7 +1230,15 @@
       "status_active": "在职",
       "status_inactive": "已离职?",
       "status_unknown": "无制单",
-      "summary": "共 {total} 位员工 · 盈利 {profit}·亏损 {loss}"
+      "summary": "共 {total} 位员工 · 盈利 {profit}·亏损 {loss}",
+      "entity": {
+        "title": "法人 P&L",
+        "subtitle": "10 个 Pte Ltd 横向对比"
+      },
+      "monthly": {
+        "title": "月度 P&L",
+        "subtitle": "营收 / 成本 / 利润率趋势"
+      }
     },
     "rfm": {
       "title": "RFM 会员分群",
@@ -926,6 +1311,353 @@
         "total": "总金额"
       },
       "showing": "显示前 {shown} 条 / 共 {total}"
+    },
+    "revenue": {
+      "state": {
+        "loading": "加载中…",
+        "empty": "所选区间无数据",
+        "errorTitle": "无法加载营收",
+        "errorDefault": "服务器返回错误，请稍后重试。",
+        "retry": "重试"
+      },
+      "overview": {
+        "title": "收入总览",
+        "subtitle": "过去 90 天 · 分类汇总 + 环比"
+      },
+      "daily": {
+        "title": "日营收明细",
+        "subtitle": "过去 90 天逐日走势"
+      },
+      "monthly": {
+        "title": "月营收趋势",
+        "subtitle": "近 3 个月 · 环比变化"
+      },
+      "byStore": {
+        "title": "门店营收排名",
+        "subtitle": "11 家门店对比"
+      },
+      "byService": {
+        "title": "服务项目营收",
+        "subtitle": "按服务类型拆分"
+      },
+      "byStaff": {
+        "title": "员工营收排名",
+        "subtitle": "按服务营收排序"
+      },
+      "paymentMethods": {
+        "title": "支付方式分布",
+        "subtitle": "10 种支付方式占比"
+      },
+      "topup": {
+        "title": "充值 & 合同负债",
+        "subtitle": "新充值 / 兑换 / 过期 / 余额趋势"
+      }
+    },
+    "customers": {
+      "overview": {
+        "title": "会员总览",
+        "subtitle": "总人数 / 活跃 / 新增 / 合同负债"
+      },
+      "retention": {
+        "title": "留存队列分析",
+        "subtitle": "按月入群 6 个月留存热图"
+      },
+      "balance": {
+        "title": "会员卡余额分布",
+        "subtitle": "余额区间 · 合同负债结构"
+      }
+    },
+    "staff": {
+      "commission": {
+        "title": "佣金报表",
+        "subtitle": "本月各员工佣金 / VIP 奖金"
+      },
+      "attendance": {
+        "title": "考勤报表",
+        "subtitle": "本月出勤 / 迟到 / 扣款"
+      },
+      "payroll": {
+        "title": "薪资报表",
+        "subtitle": "底薪 + 佣金 + CPF + FWL 全成本"
+      },
+      "performance": {
+        "title": "KPI 排行",
+        "subtitle": "营收 / 客单价 / 出勤率综合排名"
+      }
+    },
+    "gst": {
+      "title": "GST 销项明细",
+      "subtitle": "按季度 · 按法人 · 自动匹配历史税率",
+      "f5": {
+        "title": "GST F5 草稿",
+        "subtitle": "系统汇总 · 供 IRAS myTax Portal 参考"
+      }
+    },
+    "compliance": {
+      "cpf": {
+        "title": "CPF 提交记录",
+        "subtitle": "近 6 个月 · 员工 / 雇主 / SDL / FWL"
+      },
+      "ir8a": {
+        "title": "IR8A / AIS 提交",
+        "subtitle": "年度雇员薪酬申报 · 截止 3/1"
+      }
     }
+  },
+  "settings": {
+    "title": "设置",
+    "subtitle": "集团配置 · 门店参数 · 合规",
+    "indexHint": "选择下方卡片或侧边栏进入具体设置页面。",
+    "menu": {
+      "base": "基础",
+      "params": "参数",
+      "compliance": "合规",
+      "stores": "门店",
+      "entities": "法人",
+      "brands": "品牌",
+      "users": "用户",
+      "departments": "部门",
+      "services": "服务项目",
+      "cardTypes": "会员卡",
+      "paymentMethods": "支付方式",
+      "openingHours": "营业时间",
+      "priceStrategy": "价格策略",
+      "discountTiers": "折扣阶梯",
+      "gst": "GST",
+      "cpf": "CPF",
+      "payroll": "薪资周期",
+      "staffCosts": "员工成本",
+      "thresholds": "财务阈值",
+      "costGuard": "成本护栏",
+      "rates": "费率",
+      "roles": "角色"
+    },
+    "storesSubtitle": "11 家门店的名称 / 地址 / 营业时间",
+    "entitiesSubtitle": "法人公司登记信息 · UEN / GST 编号",
+    "brandsSubtitle": "FB / WA 账号、品牌标识",
+    "usersSubtitle": "员工账号 / 密码 / 角色分配",
+    "departmentsSubtitle": "部门与职位层级",
+    "servicesSubtitle": "服务项目 · 定价 / 佣金",
+    "cardTypesSubtitle": "会员卡类型 / 充值面值 / 有效期",
+    "paymentMethodsSubtitle": "POS 支持的支付方式",
+    "openingHoursSubtitle": "按门店 / 按节假日 的营业时间",
+    "priceStrategySubtitle": "时段加价 / 折扣 / VIP 定价",
+    "discountTiersSubtitle": "按消费阶梯自动折扣",
+    "gstSubtitle": "GST 税率时间线 · 8% → 9%",
+    "cpfSubtitle": "CPF 缴纳参数（OW / AW / SDL）",
+    "payrollSubtitle": "薪资周期 · 截止 / 发放日期",
+    "staffCostsSubtitle": "月底薪 / Levy / CPF 雇主成本",
+    "thresholdsSubtitle": "大单签核 / 自动审批阈值",
+    "costGuardSubtitle": "成本护栏（只读）"
+  },
+  "complaints": {
+    "title": "投诉",
+    "subtitle": "共 {total} 条投诉 · 店长 / 财务 / 老板分级处理",
+    "empty": "没有匹配的投诉",
+    "escalated": "已升级",
+    "slaBreached": "SLA 超时",
+    "seed": "种子 #{n}",
+    "readOnly": "只读",
+    "settingsSource": "数据来源：complaints/settings.ts",
+    "slaSettings": "SLA 配置",
+    "categoriesSection": "类别",
+    "allClear": "目前没有活跃投诉",
+    "allClearHint": "所有投诉均已解决或关闭。",
+    "view": "查看",
+    "yes": "是",
+    "no": "否",
+    "col": {
+      "id": "编号",
+      "category": "类别",
+      "store": "门店",
+      "customer": "顾客",
+      "severity": "级别",
+      "status": "状态",
+      "sla": "SLA 进度",
+      "submittedAt": "提交时间"
+    },
+    "filter": {
+      "all": "全部",
+      "allStores": "全部门店",
+      "store": "门店",
+      "status": "状态",
+      "severity": "级别",
+      "category": "类别",
+      "search": "按编号 / 姓名 / 描述搜索",
+      "clear": "清除筛选"
+    },
+    "status": {
+      "received": "已收到",
+      "in_review": "处理中",
+      "escalated": "已升级",
+      "resolved": "已解决",
+      "closed": "已关闭"
+    },
+    "kpi": {
+      "breached": "SLA 超时",
+      "active": "活跃",
+      "p0": "P0 关键",
+      "resolvedToday": "今日已解决"
+    },
+    "section": {
+      "breached": "SLA 超时",
+      "critical": "P0 关键",
+      "active": "常规处理中"
+    },
+    "sla": {
+      "hours": "SLA 时长",
+      "p0AutoEscalate": "P0 自动升级",
+      "p1EscalateAt": "P1 升级阈值"
+    },
+    "slaBar": {
+      "breached": "SLA 已超时",
+      "remaining": "剩余至 {deadline}"
+    },
+    "slaPage": {
+      "title": "SLA 看板",
+      "subtitle": "默认 {hours} 小时响应 · 超时自动升级",
+      "allClear": "目前没有活跃投诉",
+      "allClearHint": "所有投诉均已解决或关闭。",
+      "kpi": {
+        "breached": "SLA 超时",
+        "active": "活跃",
+        "p0": "P0 关键",
+        "resolvedToday": "今日已解决"
+      },
+      "section": {
+        "breached": "SLA 超时",
+        "critical": "P0 关键",
+        "active": "常规处理中"
+      }
+    },
+    "categories": {
+      "title": "投诉类别",
+      "subtitle": "18 个标准类别 · 与默认级别绑定",
+      "editInC6": "类别在 C6 后台维护",
+      "categoriesSection": "类别列表",
+      "slaSettings": "SLA 配置",
+      "settingsSource": "数据来源：complaints/settings.ts",
+      "seed": "种子 #{n}",
+      "readOnly": "只读",
+      "yes": "是",
+      "no": "否",
+      "sla": {
+        "hours": "SLA 时长",
+        "p0AutoEscalate": "P0 自动升级",
+        "p1EscalateAt": "P1 升级阈值"
+      }
+    },
+    "detail": {
+      "back": "返回投诉列表",
+      "category": "类别",
+      "store": "门店",
+      "customer": "顾客",
+      "submittedAt": "提交时间",
+      "assignedTo": "负责人",
+      "staffTarget": "针对员工",
+      "description": "描述",
+      "progress": "处理进度",
+      "slaLabel": "SLA 进度",
+      "resolution": "处理说明",
+      "noteLabel": "备注",
+      "notePlaceholder": "请详细说明处理过程与结果…",
+      "noteRequired": "解决投诉前请填写处理说明",
+      "satisfaction": "客户满意度",
+      "resolveAction": "标记为已解决",
+      "escalateAction": "升级至老板",
+      "closeAction": "关闭投诉",
+      "resolved": "投诉已标记为已解决",
+      "escalated": "投诉已升级至老板",
+      "escalatedBoss": "已升级至老板",
+      "closed": "投诉已关闭"
+    }
+  },
+  "wa": {
+    "templates": {
+      "title": "WA 模板",
+      "subtitle": "共 {total} 个模板 · Meta 审核通过后可群发",
+      "newTemplate": "新建模板",
+      "approvedSection": "已审核通过",
+      "otherSection": "待审 / 被拒",
+      "broadcastQueued": "群发已排队 · 预计触达 {count} 位顾客",
+      "collapse": "收起",
+      "expand": "展开",
+      "sentCount": "已发送 {count} 次",
+      "perSend": "单条 {cost}",
+      "variables": "变量",
+      "noVariables": "无变量",
+      "useBroadcast": "发起群发",
+      "status": {
+        "APPROVED": "已通过",
+        "PENDING": "待审核",
+        "REJECTED": "已拒绝"
+      },
+      "category": {
+        "MARKETING": "营销",
+        "UTILITY": "业务",
+        "AUTHENTICATION": "鉴权"
+      }
+    },
+    "broadcast": {
+      "title": "群发 WA 模板",
+      "description": "即将群发模板 {template}，请确认目标门店与预估成本",
+      "historyTitle": "群发历史",
+      "historySubtitle": "过去 90 天群发记录",
+      "delivered": "送达",
+      "sent": "已发送",
+      "read": "已读",
+      "status": {
+        "sent": "已发送",
+        "scheduled": "待发送",
+        "failed": "发送失败",
+        "sending": "发送中"
+      },
+      "storeLabel": "目标门店",
+      "allStores": "全部门店",
+      "estimateBanner": "请仔细核对 · 预估人数与成本",
+      "recipients": "位顾客",
+      "estimatedCost": "预估成本",
+      "costDisclaimer": "单条成本 {perSend}（Meta 计费，实际以对账为准）",
+      "confirmCheck": "我确认群发给 {count} 位顾客，预计花费 {cost}",
+      "variables": "个变量",
+      "cancel": "取消",
+      "send": "确认发送（{count} 位）",
+      "stats": {
+        "total": "累计送达",
+        "broadcasts": "群发条数",
+        "cost": "累计花费"
+      },
+      "col": {
+        "template": "模板",
+        "store": "门店",
+        "status": "状态",
+        "delivery": "送达情况",
+        "cost": "花费",
+        "createdAt": "发送时间"
+      }
+    },
+    "conversations": {
+      "title": "对话历史",
+      "back": "返回",
+      "search": "搜索手机号或姓名",
+      "selectHint": "请选择左侧一条对话开始回复",
+      "empty": "暂无对话",
+      "status": {
+        "open": "进行中",
+        "resolved": "已解决",
+        "bot": "Bot"
+      }
+    },
+    "chat": {
+      "replyLocked": "已关闭对话，只读",
+      "placeholder": "输入消息…",
+      "send": "发送",
+      "phoneHidden": "隐藏手机号"
+    }
+  },
+  "guard": {
+    "title": "权限不足",
+    "description": "此页面需要 {permission} 权限。请联系老板或财务。",
+    "backHome": "返回首页"
   }
 }

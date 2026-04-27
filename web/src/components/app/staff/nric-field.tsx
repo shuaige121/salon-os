@@ -1,27 +1,23 @@
 'use client';
 
-import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import type { Role } from '@salon-os/shared';
-import { getSession } from '@/lib/auth/mock';
+import { useSession } from '@/hooks/use-session';
 
 /**
  * NRIC is MASTER-PLAN §4 "NRIC 隔离" — only finance can see the raw value.
  * Manager/boss see a masked variant, staff see nothing.
  *
- * We read role client-side from the mock session helper. Once C-B1 lands a
- * server-side /me endpoint, this can move to an RSC.
+ * C8-A3: role now comes from `useSession()` (GET /auth/me with HttpOnly
+ * cookie) instead of the client-side mock. During `isLoading` we render the
+ * masked variant — showing raw NRIC before we know the role would be a data
+ * leak; showing mask is safe and paints instantly because React Query caches
+ * the session across the app.
  */
 export function NricField({ value }: { value: string }) {
   const t = useTranslations('staff.detail');
-  const [role, setRole] = useState<Role | null>(null);
+  const { session } = useSession();
 
-  useEffect(() => {
-    const s = getSession();
-    setRole(s?.role ?? null);
-  }, []);
-
-  if (role === 'finance') {
+  if (session?.role === 'finance') {
     return <span className="font-mono text-sm">{value}</span>;
   }
   return (

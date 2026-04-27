@@ -1,0 +1,28 @@
+# api/.dev.vars.example
+# Copy to api/.dev.vars for local `wrangler dev`. Secrets only — non-secret
+# values live in wrangler.toml [vars].
+
+# Secret used to sign JWT session tokens. Any long random string in dev.
+JWT_SECRET=dev-insecure-change-me
+
+# HMAC token required by POST /ingest. Match whatever you pass in
+#   curl -H "x-ingest-token: ..."
+INGEST_SECRET=change-me-to-a-random-32-char-hex
+
+# -------------------------------------------------------------------
+# AUTH_COOKIE_DOMAIN — OPTIONAL.
+# -------------------------------------------------------------------
+# Controls the `Domain=` attribute on the Set-Cookie header for the auth
+# session cookie (`salon_os_session`).
+#
+# - LOCAL DEV (localhost:8787):    LEAVE UNSET / COMMENTED OUT.
+#   Browser will bind the cookie to `localhost` automatically.
+#
+# - PREVIEW  (*.workers.dev):      LEAVE UNSET.
+#   Prevents cookies from leaking to unrelated *.workers.dev deploys.
+#
+# - PRODUCTION (api.salonosg.com): set to `.salonosg.com` (leading dot, so
+#   salonosg.com + www.salonosg.com + api.salonosg.com all share the cookie).
+#   In prod this is configured via `[vars]` in wrangler.toml, not here.
+#
+# AUTH_COOKIE_DOMAIN=.salonosg.com

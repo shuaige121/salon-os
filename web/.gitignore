@@ -11,3 +11,9 @@ dist
 next-env.d.ts.*
 .turbo
 tsconfig.tsbuildinfo
+
+# Playwright
+/playwright-report/
+/test-results/
+/blob-report/
+/playwright/.cache/

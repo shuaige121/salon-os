@@ -1,4 +1,4 @@
-/* Salon OS · global styles — C1 foundation.
+/* Salon OS · global styles — C1 foundation + Wave A skin system.
  *
  * Token source of truth: docs/DESIGN-SYSTEM.md §1 (OKLCH palette, Claude
  * cinnamon primary, warm cream background, Fraunces italic display, Inter
@@ -8,69 +8,143 @@
  * Component-level hard constraints (rounded-xl buttons, rounded-lg cards,
  * cinnamon focus ring, etc.) live in `src/components/ui/*` — see
  * DESIGN-SYSTEM.md §3 "组件硬性约束".
+ *
+ * ─── Skin layer (Wave A) ────────────────────────────────────────────────
+ *  There are TWO token layers:
+ *    (a) SKIN TOKENS (Wave A contract) — see src/lib/themes/types.ts.
+ *        Names: --color-bg, --color-brand, --color-text, …
+ *        Values live in src/lib/themes/*.ts (TS source of truth). The
+ *        `SkinProvider` injects one <style> tag with every registered
+ *        skin's [data-skin="id"] block so adding a new skin only requires
+ *        editing the TS registry.
+ *    (b) LEGACY C1 TOKENS — used by shadcn/ui + existing components.
+ *        Names: --color-background, --color-primary, --color-foreground, …
+ *        Declared in this file's `@theme` block below. They ALIAS the
+ *        skin-layer tokens so swapping `data-skin` cascades into every
+ *        component automatically.
+ *  Non-default skins override the (a) values at runtime via
+ *  `<html data-skin="apple">`; the `var(...)` aliases in layer (b) then
+ *  flow the new values through the existing component styles with NO
+ *  change to shadcn/ui recipes.
  */
 @import 'tailwindcss';
 @import 'tw-animate-css';
 
 @custom-variant dark (&:is(.dark *));
 
-/* ── 1. Claude Design tokens (light, default) ─────────────────────────── */
-@theme {
-  /* ── Palette (OKLCH, warm neutrals + cinnamon accent) ── */
-  --color-background:      oklch(0.982 0.008 78);   /* #FAF9F5 warm cream */
-  --color-surface:         oklch(0.965 0.010 75);   /* card 背景 · 比 bg 深一点 */
-  --color-surface-elev:    oklch(1     0     0);    /* 白 · 抬升的卡片 */
-  --color-foreground:      oklch(0.22  0.010 60);   /* #2A2724 warm ink */
-  --color-foreground-soft: oklch(0.42  0.010 60);   /* 副文 */
-  --color-muted:           oklch(0.60  0.008 65);   /* 提示文字 */
-
-  --color-primary:         oklch(0.63  0.135 40);   /* #C46954 Claude cinnamon */
-  --color-primary-hover:   oklch(0.58  0.150 38);
-  --color-primary-fg:      oklch(0.99  0.005 85);   /* 橙底白字 */
-
-  --color-accent:          oklch(0.93  0.020 75);   /* cream accent bar */
-  --color-border:          oklch(0.90  0.012 72);   /* 柔和描边 */
-  --color-border-strong:   oklch(0.80  0.015 70);
-
-  --color-success:         oklch(0.68  0.130 150);  /* sage green */
-  --color-warn:            oklch(0.78  0.130 80);   /* honey */
-  --color-danger:          oklch(0.60  0.180 25);   /* 绯红 · 非纯红 */
-  --color-info:            oklch(0.65  0.100 230);  /* 淡蓝 · 低饱和 */
-
-  /* ── Typography ── */
-  --font-sans:   'Inter', 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
-  --font-serif:  'Fraunces', 'Fraunces Variable', 'Newsreader', 'Source Serif Pro', Georgia, serif;
-  --font-mono:   'Geist Mono', 'JetBrains Mono', ui-monospace, monospace;
-
-  /* ── Radius — 宽容圆角 ── */
-  --radius-xs:   0.375rem;  /* 6px  · chips / badges */
-  --radius-sm:   0.625rem;  /* 10px · inputs */
-  --radius-md:   0.875rem;  /* 14px · 一般组件 */
-  --radius-lg:   1.125rem;  /* 18px · 卡片 */
-  --radius-xl:   1.5rem;    /* 24px · modal / 大容器 */
-  --radius-full: 9999px;
-
-  /* ── Shadow — 极柔 · 暖色 tint ── */
-  --shadow-xs: 0 1px 2px 0 rgb(55 40 30 / 0.04);
+/* ── 0. Skin-layer tokens (Wave A contract — default values) ──────────────
+ * Duplicated in `src/lib/themes/default.ts`. When a non-default skin is
+ * active, `SkinProvider` injects a `[data-skin="<id>"]` block that
+ * overrides these values with the skin's bundle.
+ *
+ * Declared at :root (not @theme) so the default + non-default skin selectors
+ * share the same cascade origin — the rule closest to the element wins,
+ * which is always the most specific [data-skin=…] block on <html>.
+ */
+:root,
+[data-skin='default'] {
+  /* Surfaces */
+  --color-bg: oklch(0.982 0.008 78);
+  --color-bg-muted: oklch(0.965 0.010 75);
+  --color-surface: oklch(0.965 0.010 75);
+  --color-surface-raised: oklch(1 0 0);
+  --color-border: oklch(0.90 0.012 72);
+  /* Ink */
+  --color-text: oklch(0.22 0.010 60);
+  --color-text-muted: oklch(0.42 0.010 60);
+  /* Brand */
+  --color-brand: oklch(0.63 0.135 40);
+  --color-brand-fg: oklch(0.99 0.005 85);
+  /* Semantic */
+  --color-accent: oklch(0.93 0.020 75);
+  --color-success: oklch(0.68 0.130 150);
+  --color-warning: oklch(0.78 0.130 80);
+  --color-danger: oklch(0.60 0.180 25);
+  /* Typography */
+  --font-sans: 'Inter', 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'Geist Mono', 'JetBrains Mono', ui-monospace, monospace;
+  --font-display: 'Fraunces', 'Fraunces Variable', 'Newsreader', 'Source Serif Pro', Georgia, serif;
+  /* Radii (skin-controlled subset) */
+  --radius-sm: 0.625rem;
+  --radius-md: 0.875rem;
+  --radius-lg: 1.125rem;
+  --radius-xl: 1.5rem;
+  /* Shadows (skin-controlled subset) */
   --shadow-sm: 0 1px 3px 0 rgb(55 40 30 / 0.06), 0 1px 2px -1px rgb(55 40 30 / 0.04);
   --shadow-md: 0 4px 8px -2px rgb(55 40 30 / 0.08), 0 2px 4px -2px rgb(55 40 30 / 0.05);
   --shadow-lg: 0 10px 20px -4px rgb(55 40 30 / 0.10), 0 4px 8px -4px rgb(55 40 30 / 0.06);
+}
+
+/* ── 1. Claude Design tokens — C1 LEGACY NAMES, aliased to skin tokens ────
+ * Tailwind utility classes (`bg-background`, `text-foreground`, …) and
+ * shadcn/ui recipes all reference the C1 names below. Aliasing them to
+ * the Wave A skin tokens means swapping `data-skin` cascades everywhere
+ * without any component edits.
+ */
+@theme {
+  /* ── Palette (aliased) ── */
+  --color-background:      var(--color-bg);
+  --color-surface:         var(--color-surface);      /* matches skin token */
+  --color-surface-elev:    var(--color-surface-raised);
+  --color-foreground:      var(--color-text);
+  --color-foreground-soft: var(--color-text-muted);
+  --color-muted:           var(--color-text-muted);
+
+  --color-primary:         var(--color-brand);
+  --color-primary-hover:   var(--color-brand);        /* skins may override */
+  --color-primary-fg:      var(--color-brand-fg);
+
+  --color-accent:          var(--color-accent);
+  --color-border:          var(--color-border);
+  --color-border-strong:   var(--color-border);
+
+  --color-success:         var(--color-success);
+  --color-warn:            var(--color-warning);
+  --color-danger:          var(--color-danger);
+  --color-info:            oklch(0.65 0.100 230);     /* low-saturation blue (cross-skin constant) */
+
+  /* ── Typography (aliased) ── */
+  --font-sans:   var(--font-sans);
+  --font-serif:  var(--font-display);
+  --font-mono:   var(--font-mono);
+
+  /* ── Radius — chips/badges fixed, rest skin-controlled ── */
+  --radius-xs:   0.375rem;                 /* chips / badges */
+  --radius-sm:   var(--radius-sm);
+  --radius-md:   var(--radius-md);
+  --radius-lg:   var(--radius-lg);
+  --radius-xl:   var(--radius-xl);
+  --radius-full: 9999px;
+
+  /* ── Shadow ── */
+  --shadow-xs: 0 1px 2px 0 rgb(55 40 30 / 0.04);
+  --shadow-sm: var(--shadow-sm);
+  --shadow-md: var(--shadow-md);
+  --shadow-lg: var(--shadow-lg);
   --shadow-xl: 0 20px 40px -8px rgb(55 40 30 / 0.12);
 }
 
 /* ── 2. Dark mode — warm charcoal (not pure black) ────────────────────── */
 .dark {
-  --color-background:      oklch(0.16 0.008 45);   /* #272421 */
-  --color-surface:         oklch(0.20 0.010 45);
-  --color-surface-elev:    oklch(0.24 0.012 45);
-  --color-foreground:      oklch(0.96 0.008 80);
+  --color-bg: oklch(0.16 0.008 45);
+  --color-bg-muted: oklch(0.20 0.010 45);
+  --color-surface: oklch(0.20 0.010 45);
+  --color-surface-raised: oklch(0.24 0.012 45);
+  --color-text: oklch(0.96 0.008 80);
+  --color-text-muted: oklch(0.80 0.010 75);
+  --color-brand: oklch(0.70 0.140 42);
+  --color-brand-fg: oklch(0.99 0.005 85);
+  --color-accent: oklch(0.30 0.020 50);
+  --color-border: oklch(0.32 0.012 50);
+  /* Legacy aliases — dark mode keeps the warm charcoal feel regardless of skin */
+  --color-background: oklch(0.16 0.008 45);
+  --color-surface-elev: oklch(0.24 0.012 45);
+  --color-foreground: oklch(0.96 0.008 80);
   --color-foreground-soft: oklch(0.80 0.010 75);
-  --color-muted:           oklch(0.58 0.010 65);
-  --color-primary:         oklch(0.70 0.140 42);
-  --color-primary-hover:   oklch(0.75 0.145 42);
-  --color-accent:          oklch(0.30 0.020 50);
-  --color-border:          oklch(0.32 0.012 50);
-  --color-border-strong:   oklch(0.45 0.015 55);
+  --color-muted: oklch(0.58 0.010 65);
+  --color-primary: oklch(0.70 0.140 42);
+  --color-primary-hover: oklch(0.75 0.145 42);
+  --color-border-strong: oklch(0.45 0.015 55);
 }
 
 /* ── 3. shadcn/ui CSS-var bridge ──────────────────────────────────────────
@@ -81,48 +155,48 @@
  */
 @layer base {
   :root {
-    --background:            var(--color-background);
-    --foreground:            var(--color-foreground);
-    --card:                  var(--color-surface-elev);
-    --card-foreground:       var(--color-foreground);
-    --popover:               var(--color-surface-elev);
-    --popover-foreground:    var(--color-foreground);
-    --primary:               var(--color-primary);
-    --primary-foreground:    var(--color-primary-fg);
+    --background:            var(--color-bg);
+    --foreground:            var(--color-text);
+    --card:                  var(--color-surface-raised);
+    --card-foreground:       var(--color-text);
+    --popover:               var(--color-surface-raised);
+    --popover-foreground:    var(--color-text);
+    --primary:               var(--color-brand);
+    --primary-foreground:    var(--color-brand-fg);
     --secondary:             var(--color-accent);
-    --secondary-foreground:  var(--color-foreground);
+    --secondary-foreground:  var(--color-text);
     --muted:                 var(--color-accent);
-    --muted-foreground:      var(--color-foreground-soft);
+    --muted-foreground:      var(--color-text-muted);
     --accent:                var(--color-accent);
-    --accent-foreground:     var(--color-foreground);
+    --accent-foreground:     var(--color-text);
     --destructive:           var(--color-danger);
-    --destructive-foreground: var(--color-primary-fg);
+    --destructive-foreground: var(--color-brand-fg);
     --border:                var(--color-border);
     --input:                 var(--color-border);
-    --ring:                  var(--color-primary);
+    --ring:                  var(--color-brand);
     --radius:                var(--radius-md);
   }
 
   .dark {
-    --background:            var(--color-background);
-    --foreground:            var(--color-foreground);
-    --card:                  var(--color-surface-elev);
-    --card-foreground:       var(--color-foreground);
-    --popover:               var(--color-surface-elev);
-    --popover-foreground:    var(--color-foreground);
-    --primary:               var(--color-primary);
-    --primary-foreground:    var(--color-primary-fg);
+    --background:            var(--color-bg);
+    --foreground:            var(--color-text);
+    --card:                  var(--color-surface-raised);
+    --card-foreground:       var(--color-text);
+    --popover:               var(--color-surface-raised);
+    --popover-foreground:    var(--color-text);
+    --primary:               var(--color-brand);
+    --primary-foreground:    var(--color-brand-fg);
     --secondary:             var(--color-accent);
-    --secondary-foreground:  var(--color-foreground);
+    --secondary-foreground:  var(--color-text);
     --muted:                 var(--color-accent);
-    --muted-foreground:      var(--color-foreground-soft);
+    --muted-foreground:      var(--color-text-muted);
     --accent:                var(--color-accent);
-    --accent-foreground:     var(--color-foreground);
+    --accent-foreground:     var(--color-text);
     --destructive:           var(--color-danger);
-    --destructive-foreground: var(--color-primary-fg);
+    --destructive-foreground: var(--color-brand-fg);
     --border:                var(--color-border);
     --input:                 var(--color-border);
-    --ring:                  var(--color-primary);
+    --ring:                  var(--color-brand);
   }
 }
 
@@ -160,14 +234,14 @@
   }
 
   body {
-    background-color: var(--color-background);
-    color: var(--color-foreground);
+    background-color: var(--color-bg);
+    color: var(--color-text);
     font-family: var(--font-sans);
   }
 
   /* Display serif italic — the Claude warmth signature (DESIGN-SYSTEM §2). */
   .font-display {
-    font-family: var(--font-serif);
+    font-family: var(--font-display);
     font-style: italic;
     font-weight: 400;
     letter-spacing: -0.01em;

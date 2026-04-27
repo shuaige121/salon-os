@@ -5,6 +5,9 @@ import { ServiceWorkerRegister } from '@/components/app/sw-register';
 import { ThemeProvider } from '@/components/theme-provider';
 import { Toaster } from '@/components/ui/sonner';
 import { routing } from '@/i18n/routing';
+import { AppProviders } from '@/app/providers';
+import { SkinProvider } from '@/lib/themes/provider';
+import { getServerSkinId } from '@/lib/themes/server';
 
 export function generateStaticParams() {
   return routing.locales.map((locale) => ({ locale }));
@@ -22,6 +25,11 @@ export default async function LocaleLayout({ children, params }: Props) {
 
   const messages = await getMessages();
 
+  // Wave A · Pull the skin cookie server-side so the SkinProvider starts
+  // with the same id already painted onto `<html data-skin>` by the root
+  // layout. If no cookie is present both sides default to DEFAULT_SKIN_ID.
+  const skinId = await getServerSkinId();
+
   return (
     <NextIntlClientProvider locale={locale} messages={messages} timeZone="Asia/Singapore">
       <ThemeProvider
@@ -30,9 +38,13 @@ export default async function LocaleLayout({ children, params }: Props) {
         enableSystem
         disableTransitionOnChange
       >
-        {children}
-        <Toaster />
-        <ServiceWorkerRegister />
+        <SkinProvider initialSkinId={skinId}>
+          <AppProviders>
+            {children}
+            <Toaster />
+            <ServiceWorkerRegister />
+          </AppProviders>
+        </SkinProvider>
       </ThemeProvider>
     </NextIntlClientProvider>
   );

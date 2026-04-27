@@ -17,18 +17,24 @@
     "inventory": "Inventory",
     "bills": "Bills",
     "schemes": "Schemes",
+    "wa": "WhatsApp",
+    "complaints": "Complaints",
     "notify": "Notify",
     "share": "Share",
-    "settings": "Settings"
+    "settings": "Settings",
+    "admin": "Admin"
   },
   "login": {
-    "title": "Good morning",
-    "subtitle": "Sign in to manage your salon",
-    "mobile": "Mobile",
-    "mobilePlaceholder": "+65 9xxx xxxx",
+    "title": "Welcome back",
+    "subtitle": "Group operations console",
+    "account": "Account",
+    "accountPlaceholder": "Staff ID · mobile · email",
     "password": "Password",
-    "submit": "Log in",
-    "hint": "Demo mode — any password works. Mobile prefix picks the role."
+    "submit": "Sign in",
+    "submitting": "Signing in…",
+    "welcome": "Welcome",
+    "networkError": "Network error — check your connection and retry",
+    "hint": "Use the account issued by your administrator · contact the boss for password resets"
   },
   "dashboard": {
     "greeting": "Good morning",
@@ -40,7 +46,20 @@
       "cardLiability": "Card liability",
       "stores": "Active stores",
       "todayRevenue": "Today revenue",
-      "activeStaff": "Active staff"
+      "activeStaff": "Active staff",
+      "membersTotal": "Total members",
+      "membersActive30d": "Active (last 30d)",
+      "ordersToday": "Orders today",
+      "ordersThisMonth": "Orders this month",
+      "revenueToday": "Revenue today",
+      "revenueThisMonth": "Revenue this month"
+    },
+    "stateLabels": {
+      "liveLabel": "live",
+      "empty": "No data yet",
+      "errorTitle": "Couldn't load dashboard stats",
+      "errorGeneric": "Something went wrong loading the latest numbers.",
+      "retry": "Retry"
     }
   },
   "cashier": {
@@ -175,6 +194,222 @@
     "toast": {
       "cartEmpty": "Cart is empty — add a service first",
       "paid": "Paid · Order {sn}"
+    },
+    "discount": {
+      "title": "Apply discount",
+      "subtitle": "Threshold-routed approval",
+      "grossLabel": "Current total",
+      "mode": {
+        "pct": "Percent",
+        "cents": "Amount (SGD)"
+      },
+      "field": {
+        "pctValue": "Discount %",
+        "centsValue": "Discount amount",
+        "maxCap": "Cap {max}",
+        "reason": "Reason",
+        "reasonPlaceholder": "Short business reason (≥ 4 chars)",
+        "reasonHint": "Required · visible to approver + auditor"
+      },
+      "preview": {
+        "discount": "Discount",
+        "netTotal": "Net total",
+        "routedTo": "Routes to {role}"
+      },
+      "thresholdGuide": {
+        "title": "Approval thresholds"
+      },
+      "role": {
+        "manager": "Manager",
+        "finance": "Finance",
+        "boss": "Boss"
+      },
+      "action": {
+        "cancel": "Cancel",
+        "submit": "Submit request",
+        "back": "Back"
+      },
+      "tab": {
+        "apply": "Apply",
+        "history": "My requests"
+      },
+      "pending": {
+        "title": "Pending approval",
+        "routed": "Routed to {role}",
+        "waiting": "Waiting",
+        "discount": "Discount",
+        "net": "Net"
+      },
+      "history": {
+        "empty": "No requests yet",
+        "loading": "Loading…",
+        "errorTitle": "Couldn't load",
+        "errorGeneric": "Try again in a moment",
+        "waiting": "Waiting",
+        "by": "by {name}",
+        "resolvedBy": "decided by {name}",
+        "status": {
+          "pending": "Pending",
+          "approved": "Approved",
+          "rejected": "Rejected"
+        }
+      },
+      "toast": {
+        "submitted": "Request submitted · routed to {role}",
+        "submitError": "Couldn't submit request"
+      }
+    },
+    "couponRedeem": {
+      "title": "Redeem coupon",
+      "subtitle": "Validate a customer coupon before applying it to the order",
+      "orderTotal": "Order total",
+      "field": {
+        "code": "Coupon code",
+        "hint": "Format: CPN-XXXXXX"
+      },
+      "kind": {
+        "discount": "Discount",
+        "voucher": "Voucher",
+        "project": "Service"
+      },
+      "error": {
+        "invalidFormat": "Enter a valid coupon code, e.g. CPN-XXXXXX.",
+        "notFound": "Coupon not found.",
+        "alreadyRedeemed": "This coupon has already been redeemed.",
+        "expired": "This coupon has expired.",
+        "belowThreshold": "Order total must be at least {min} to use this coupon."
+      },
+      "preview": {
+        "discount": "Discount",
+        "netTotal": "New total",
+        "validTo": "Valid to",
+        "freeService": "Free service",
+        "projectNote": "{name} is a project coupon. Record the free service before closing the order."
+      },
+      "action": {
+        "lookup": "Check",
+        "cancel": "Cancel",
+        "apply": "Apply",
+        "back": "Back"
+      },
+      "success": {
+        "title": "Coupon applied",
+        "discount": "Discount",
+        "newTotal": "New total",
+        "done": "Done"
+      },
+      "demo": {
+        "title": "Demo codes",
+        "code1": "New customer discount",
+        "code2": "$50 birthday voucher",
+        "code3": "Free haircut service",
+        "code4": "Already redeemed",
+        "code5": "Expired"
+      },
+      "toast": {
+        "applied": "Coupon {code} applied"
+      }
+    },
+    "giftRedeem": {
+      "title": "Redeem gift",
+      "subtitle": "Validate a gift code and record point redemption",
+      "field": {
+        "code": "Gift code",
+        "hint": "Format: GFT-XXXXXX"
+      },
+      "badge": {
+        "gift": "Gift"
+      },
+      "error": {
+        "invalidFormat": "Enter a valid gift code, e.g. GFT-XXXXXX.",
+        "notFound": "Gift code not found.",
+        "alreadyRedeemed": "This gift has already been redeemed.",
+        "expired": "This gift has expired.",
+        "outOfStock": "This gift is out of stock."
+      },
+      "preview": {
+        "value": "Value",
+        "points": "Points",
+        "stock": "Stock",
+        "validTo": "Valid to",
+        "stockLow": "Low stock: {n} left"
+      },
+      "action": {
+        "lookup": "Check",
+        "cancel": "Cancel",
+        "confirm": "Confirm",
+        "back": "Back"
+      },
+      "success": {
+        "title": "Gift redeemed",
+        "value": "Value",
+        "pointsDeducted": "Points deducted",
+        "done": "Done"
+      },
+      "demo": {
+        "title": "Demo codes",
+        "code1": "Aromatherapy kit",
+        "code2": "Silk scarf box",
+        "code3": "Custom comb",
+        "code4": "Already redeemed",
+        "code5": "Expired"
+      },
+      "toast": {
+        "confirmed": "{name} redeemed"
+      }
+    }
+  },
+  "approvals": {
+    "title": "Approvals",
+    "subtitle": "Discount requests routed for your decision",
+    "tab": {
+      "pending": "Pending",
+      "approved": "Approved",
+      "rejected": "Rejected"
+    },
+    "status": {
+      "pending": "Pending",
+      "approved": "Approved",
+      "rejected": "Rejected"
+    },
+    "role": {
+      "manager": "Manager",
+      "finance": "Finance",
+      "boss": "Boss"
+    },
+    "detail": {
+      "requester": "Requester",
+      "storeId": "Store",
+      "discount": "Discount",
+      "routedTo": "Routed to"
+    },
+    "action": {
+      "approve": "Approve",
+      "reject": "Reject"
+    },
+    "rejectDialog": {
+      "title": "Reject discount request",
+      "description": "Leave a short note so the cashier understands why.",
+      "placeholder": "Reason for rejection (optional)",
+      "cancel": "Cancel",
+      "confirm": "Reject request"
+    },
+    "noReason": "(no reason given)",
+    "decidedBy": "Decided by {name}",
+    "empty": {
+      "pending": "No requests waiting for your decision",
+      "approved": "No approved requests yet",
+      "rejected": "No rejected requests yet"
+    },
+    "loading": "Loading requests…",
+    "errorTitle": "Couldn't load approvals",
+    "errorGeneric": "Try again in a moment",
+    "retry": "Retry",
+    "toast": {
+      "approved": "Request approved",
+      "approveError": "Couldn't approve request",
+      "rejected": "Request rejected",
+      "rejectError": "Couldn't reject request"
     }
   },
   "schemes": {
@@ -417,6 +652,15 @@
     "permDeniedHint": "Ask a manager or finance to view this field",
     "ltvLocked": "LTV requires finance role",
     "back": "Back to members",
+    "state": {
+      "empty": "No members yet",
+      "errorTitle": "Could not load members",
+      "errorDefault": "The server returned an error — retry in a moment.",
+      "retry": "Retry",
+      "prev": "Prev",
+      "next": "Next",
+      "pageOf": "Page {page} of {total}"
+    },
     "columns": {
       "name": "Name",
       "mobile": "Mobile",
@@ -425,7 +669,9 @@
       "consume": "Visits",
       "lastVisit": "Last visit",
       "rfm": "RFM",
-      "action": "Action"
+      "action": "Action",
+      "joinDate": "Joined",
+      "totalSpent": "Total spent"
     },
     "rfm": {
       "Champion": "Champion",
@@ -536,6 +782,45 @@
     "welcome": "Staff workspace",
     "clock": "Clock",
     "clockSub": "Scan QR · start your day"
+  },
+  "employees": {
+    "title": "Employees",
+    "search": "Search name / code / mobile",
+    "searchShort": "Search",
+    "clearFilters": "Clear filters",
+    "loaded": "Loaded {count}",
+    "total": "{total} total",
+    "columns": {
+      "code": "Code",
+      "phone": "Mobile",
+      "store": "Store",
+      "title": "Role",
+      "status": "Status"
+    },
+    "state": {
+      "all": "All",
+      "active": "Active",
+      "inactive": "Inactive",
+      "resigned": "Resigned",
+      "dismissed": "Dismissed",
+      "archived": "Archived",
+      "ghost": "Ghost",
+      "empty": "No employees yet",
+      "errorTitle": "Could not load employees",
+      "errorDefault": "The server returned an error — retry in a moment.",
+      "retry": "Retry",
+      "prev": "Prev",
+      "next": "Next",
+      "pageOf": "Page {page} of {total}"
+    },
+    "flags": {
+      "needsReview": "Needs review",
+      "needsReviewHint": "Toggle to show only placeholder employees derived from order names.",
+      "ghost": "Ghost",
+      "ghostHint": "Placeholder row derived from an order name — not a verified HR record.",
+      "ghostOnly": "Only ghosts",
+      "showAll": "Show all"
+    }
   },
   "staff": {
     "title": "Staff",
@@ -721,18 +1006,35 @@
     "placeholder": "Dan Hana customer self-service"
   },
   "topbar": {
-    "tenant": "new gen101 · Enterprise",
-    "switch": "Switch entity / store",
-    "theme": "Theme"
+    "theme": "Theme",
+    "skin": "Theme skin",
+    "skinMenu": "Choose theme skin",
+    "roles": {
+      "boss": "Boss",
+      "finance": "Finance",
+      "manager": "Manager",
+      "staff": "Staff",
+      "customer": "Customer"
+    },
+    "store": {
+      "all": "All stores",
+      "label": "Store"
+    }
   },
   "sidebar": {
     "collapse": "Collapse",
     "expand": "Expand",
-    "langSwitch": "Switch language"
+    "langSwitch": "Switch language",
+    "tenantName": "Dan Hana Group",
+    "storeCount": "{count, plural, one {# store} other {# stores}}",
+    "storeCountLoading": "…",
+    "footerLine": "{tenant} · {stores}"
   },
   "bills": {
     "title": "Bills",
-    "subtitle": "Unified bill ledger · 500 demo rows",
+    "subtitle": "Unified bill ledger",
+    "subtitleCount": "Unified bill ledger · {total} rows",
+    "subtitleLoading": "Unified bill ledger · loading…",
     "tabs": {
       "all": "All",
       "consume": "Consume",
@@ -786,6 +1088,13 @@
       "showing": "{count} rows · page {page}",
       "perPage": "Per page"
     },
+    "state": {
+      "errorTitle": "Failed to load bills",
+      "errorDefault": "The orders service returned an error. Try again in a moment.",
+      "retry": "Retry",
+      "pageOf": "{page} / {total}",
+      "loading": "Loading bills…"
+    },
     "detail": {
       "title": "Bill detail",
       "customer": "Customer",
@@ -806,17 +1115,85 @@
       "refundOf": "Refund of order",
       "backToList": "Back to list",
       "notFound": "Order not found",
-      "totalAmount": "Total"
+      "totalAmount": "Total",
+      "businessDate": "Business date (SGT)",
+      "transactionAt": "Transaction time (UTC)"
+    },
+    "refund": {
+      "button": "Refund",
+      "dialogTitle": "Create refund",
+      "dialogDescription": "This creates a new refund order linked to {sn} and writes to the audit log. Cannot be undone.",
+      "amountLabel": "Refund amount (S$)",
+      "amountHint": "Up to the original order total {max}",
+      "fullRefund": "Full refund",
+      "reasonLabel": "Refund reason",
+      "reasonPlaceholder": "Select a reason",
+      "reasonOptions": {
+        "customer_unhappy": "Customer unhappy (service / outcome)",
+        "staff_error": "Staff error",
+        "duplicate_charge": "Duplicate charge",
+        "wrong_service": "Wrong service logged",
+        "system_error": "System / software issue",
+        "other": "Other (please explain)"
+      },
+      "notesLabel": "Notes (optional)",
+      "notesPlaceholder": "Context / approval note / supplementary detail",
+      "notesHint": "Reason must be at least 10 characters",
+      "approverLabel": "Approver ID (optional, dual-sign recommended ≥S$500)",
+      "approverPlaceholder": "Leave blank to skip dual-sign",
+      "cancel": "Cancel",
+      "submit": "Confirm refund",
+      "submitting": "Submitting…",
+      "successToast": "Refund {sn} created ({amount})",
+      "errors": {
+        "NOT_FOUND": "Original order not found",
+        "ROLE_FORBIDDEN": "Your role cannot create refunds",
+        "SCOPE_MISMATCH": "You cannot process orders from this store",
+        "ALREADY_REFUNDED": "This order already has a refund",
+        "AMOUNT_EXCEEDS_TOTAL": "Refund amount cannot exceed the original total",
+        "INVALID_AMOUNT": "Refund amount must be positive",
+        "INVALID_REASON": "Please enter a refund reason (min 10 chars)",
+        "NOT_REFUNDABLE": "This order cannot be refunded (status: {status})",
+        "INTERNAL": "Server error, please retry",
+        "UNAUTHORIZED": "Session expired, please log in again",
+        "default": "Refund failed: {message}"
+      }
     }
   },
   "reports": {
     "title": "Reports",
-    "subtitle": "Employee P&L · RFM · Store P&L · Audit findings",
+    "subtitle": "Revenue · P&L · Customers · Staff · GST Compliance",
     "menu": {
+      "group_revenue": "Revenue",
+      "group_pnl": "P&L",
+      "group_customers": "Customers",
+      "group_staff": "Staff",
+      "group_compliance": "Compliance",
       "pnl": "Employee P&L",
-      "rfm": "RFM segments",
+      "rfm": "RFM Segments",
       "storePnl": "Store P&L",
-      "audit": "Audit findings"
+      "audit": "Audit Findings",
+      "revenueOverview": "Revenue Overview",
+      "revenueDaily": "Daily Revenue",
+      "revenueMonthly": "Monthly Revenue",
+      "revenueByStore": "By Store",
+      "revenueByService": "By Service",
+      "revenueByStaff": "By Staff",
+      "paymentMethods": "Payment Methods",
+      "topup": "Top-up & Deferred",
+      "entityPnl": "Entity P&L",
+      "monthlyPnl": "Monthly P&L",
+      "customerOverview": "Customer Overview",
+      "retention": "Retention",
+      "memberBalance": "Member Balance",
+      "commission": "Commission",
+      "attendance": "Attendance",
+      "payroll": "Payroll",
+      "performance": "KPI Leaderboard",
+      "gst": "GST Output",
+      "gstF5": "GST F5 Draft",
+      "cpf": "CPF Submissions",
+      "ir8a": "IR8A / AIS"
     },
     "pnl": {
       "title": "Employee P&L (3-year)",
@@ -853,7 +1230,15 @@
       "status_active": "Active",
       "status_inactive": "Inactive?",
       "status_unknown": "No orders",
-      "summary": "{total} employees · profit {profit} · loss {loss}"
+      "summary": "{total} employees · profit {profit} · loss {loss}",
+      "entity": {
+        "title": "Entity P&L",
+        "subtitle": "10 Pte Ltd comparison"
+      },
+      "monthly": {
+        "title": "Monthly P&L",
+        "subtitle": "Revenue / cost / margin trend"
+      }
     },
     "rfm": {
       "title": "RFM member segments",
@@ -926,6 +1311,353 @@
         "total": "Total amount"
       },
       "showing": "Showing first {shown} of {total}"
+    },
+    "revenue": {
+      "state": {
+        "loading": "Loading…",
+        "empty": "No data for this range",
+        "errorTitle": "Could not load revenue",
+        "errorDefault": "The server returned an error — retry in a moment.",
+        "retry": "Retry"
+      },
+      "overview": {
+        "title": "Revenue Overview",
+        "subtitle": "Past 90 days · Breakdown + MoM"
+      },
+      "daily": {
+        "title": "Daily Revenue",
+        "subtitle": "90-day daily trend"
+      },
+      "monthly": {
+        "title": "Monthly Revenue",
+        "subtitle": "Recent months · MoM change"
+      },
+      "byStore": {
+        "title": "Revenue by Store",
+        "subtitle": "11 stores ranked"
+      },
+      "byService": {
+        "title": "Revenue by Service",
+        "subtitle": "Service type breakdown"
+      },
+      "byStaff": {
+        "title": "Revenue by Staff",
+        "subtitle": "Ranked by service revenue"
+      },
+      "paymentMethods": {
+        "title": "Payment Methods",
+        "subtitle": "10 payment types split"
+      },
+      "topup": {
+        "title": "Top-up & Deferred Revenue",
+        "subtitle": "New top-up / redemption / expired / balance trend"
+      }
+    },
+    "customers": {
+      "overview": {
+        "title": "Customer Overview",
+        "subtitle": "Total / active / new / contract liability"
+      },
+      "retention": {
+        "title": "Retention Cohort",
+        "subtitle": "Monthly cohort 6-month heatmap"
+      },
+      "balance": {
+        "title": "Member Balance Distribution",
+        "subtitle": "Balance bands · contract liability structure"
+      }
+    },
+    "staff": {
+      "commission": {
+        "title": "Commission Report",
+        "subtitle": "Current month commission + VIP bonus"
+      },
+      "attendance": {
+        "title": "Attendance Report",
+        "subtitle": "Present / late / deductions"
+      },
+      "payroll": {
+        "title": "Payroll Report",
+        "subtitle": "Base + commission + CPF + FWL total cost"
+      },
+      "performance": {
+        "title": "KPI Leaderboard",
+        "subtitle": "Revenue / ticket / attendance composite"
+      }
+    },
+    "gst": {
+      "title": "GST Output Report",
+      "subtitle": "By quarter · By entity · Auto-matched historical rates",
+      "f5": {
+        "title": "GST F5 Draft",
+        "subtitle": "System summary for IRAS myTax Portal reference"
+      }
+    },
+    "compliance": {
+      "cpf": {
+        "title": "CPF Submissions",
+        "subtitle": "Past 6 months · Employee / employer / SDL / FWL"
+      },
+      "ir8a": {
+        "title": "IR8A / AIS Submissions",
+        "subtitle": "Annual employee income declaration · Due 1 Mar"
+      }
     }
+  },
+  "settings": {
+    "title": "Settings",
+    "subtitle": "Group config · store params · compliance",
+    "indexHint": "Pick a card below or use the sidebar to open a specific settings page.",
+    "menu": {
+      "base": "Base",
+      "params": "Params",
+      "compliance": "Compliance",
+      "stores": "Stores",
+      "entities": "Entities",
+      "brands": "Brands",
+      "users": "Users",
+      "departments": "Departments",
+      "services": "Services",
+      "cardTypes": "Card types",
+      "paymentMethods": "Payment methods",
+      "openingHours": "Opening hours",
+      "priceStrategy": "Price strategy",
+      "discountTiers": "Discount tiers",
+      "gst": "GST",
+      "cpf": "CPF",
+      "payroll": "Payroll period",
+      "staffCosts": "Staff costs",
+      "thresholds": "Finance thresholds",
+      "costGuard": "Cost guard",
+      "rates": "Rates",
+      "roles": "Roles"
+    },
+    "storesSubtitle": "11 stores · name / address / hours",
+    "entitiesSubtitle": "Legal entity registry · UEN / GST",
+    "brandsSubtitle": "FB / WA accounts · brand identity",
+    "usersSubtitle": "Staff accounts · passwords · role assignment",
+    "departmentsSubtitle": "Departments & job titles",
+    "servicesSubtitle": "Service items · pricing / commission",
+    "cardTypesSubtitle": "Card types / top-up values / validity",
+    "paymentMethodsSubtitle": "Payment methods supported at POS",
+    "openingHoursSubtitle": "Per store and holiday overrides",
+    "priceStrategySubtitle": "Time-based / discount / VIP pricing",
+    "discountTiersSubtitle": "Auto discounts by spend tier",
+    "gstSubtitle": "GST rate timeline · 8% → 9%",
+    "cpfSubtitle": "CPF params (OW / AW / SDL)",
+    "payrollSubtitle": "Payroll cycle · cutoff / payday",
+    "staffCostsSubtitle": "Base salary / levy / employer CPF",
+    "thresholdsSubtitle": "Big-ticket dual-sign / auto-approve",
+    "costGuardSubtitle": "Cost guard (read-only)"
+  },
+  "complaints": {
+    "title": "Complaints",
+    "subtitle": "{total} complaints · triaged by manager / finance / boss",
+    "empty": "No complaints match",
+    "escalated": "Escalated",
+    "slaBreached": "SLA breached",
+    "seed": "Seed #{n}",
+    "readOnly": "Read only",
+    "settingsSource": "Source: complaints/settings.ts",
+    "slaSettings": "SLA settings",
+    "categoriesSection": "Categories",
+    "allClear": "No active complaints",
+    "allClearHint": "All complaints are resolved or closed.",
+    "view": "View",
+    "yes": "Yes",
+    "no": "No",
+    "col": {
+      "id": "ID",
+      "category": "Category",
+      "store": "Store",
+      "customer": "Customer",
+      "severity": "Severity",
+      "status": "Status",
+      "sla": "SLA progress",
+      "submittedAt": "Submitted"
+    },
+    "filter": {
+      "all": "All",
+      "allStores": "All stores",
+      "store": "Store",
+      "status": "Status",
+      "severity": "Severity",
+      "category": "Category",
+      "search": "Search ID / name / description",
+      "clear": "Clear"
+    },
+    "status": {
+      "received": "Received",
+      "in_review": "In review",
+      "escalated": "Escalated",
+      "resolved": "Resolved",
+      "closed": "Closed"
+    },
+    "kpi": {
+      "breached": "SLA breached",
+      "active": "Active",
+      "p0": "P0 critical",
+      "resolvedToday": "Resolved today"
+    },
+    "section": {
+      "breached": "SLA breached",
+      "critical": "P0 critical",
+      "active": "Active"
+    },
+    "sla": {
+      "hours": "SLA hours",
+      "p0AutoEscalate": "P0 auto-escalate",
+      "p1EscalateAt": "P1 escalate threshold"
+    },
+    "slaBar": {
+      "breached": "SLA breached",
+      "remaining": "Until {deadline}"
+    },
+    "slaPage": {
+      "title": "SLA Kanban",
+      "subtitle": "Default {hours}h response · auto-escalate on breach",
+      "allClear": "No active complaints",
+      "allClearHint": "All complaints are resolved or closed.",
+      "kpi": {
+        "breached": "SLA breached",
+        "active": "Active",
+        "p0": "P0 critical",
+        "resolvedToday": "Resolved today"
+      },
+      "section": {
+        "breached": "SLA breached",
+        "critical": "P0 critical",
+        "active": "Active"
+      }
+    },
+    "categories": {
+      "title": "Complaint categories",
+      "subtitle": "18 standard categories · bound to default severity",
+      "editInC6": "Categories managed in C6 admin",
+      "categoriesSection": "Category list",
+      "slaSettings": "SLA settings",
+      "settingsSource": "Source: complaints/settings.ts",
+      "seed": "Seed #{n}",
+      "readOnly": "Read only",
+      "yes": "Yes",
+      "no": "No",
+      "sla": {
+        "hours": "SLA hours",
+        "p0AutoEscalate": "P0 auto-escalate",
+        "p1EscalateAt": "P1 escalate threshold"
+      }
+    },
+    "detail": {
+      "back": "Back to complaints",
+      "category": "Category",
+      "store": "Store",
+      "customer": "Customer",
+      "submittedAt": "Submitted",
+      "assignedTo": "Assigned to",
+      "staffTarget": "Staff involved",
+      "description": "Description",
+      "progress": "Progress",
+      "slaLabel": "SLA progress",
+      "resolution": "Resolution",
+      "noteLabel": "Note",
+      "notePlaceholder": "Describe how it was handled and the outcome…",
+      "noteRequired": "Add a note before resolving",
+      "satisfaction": "Customer satisfaction",
+      "resolveAction": "Mark resolved",
+      "escalateAction": "Escalate to boss",
+      "closeAction": "Close",
+      "resolved": "Complaint marked as resolved",
+      "escalated": "Complaint escalated to boss",
+      "escalatedBoss": "Escalated to boss",
+      "closed": "Complaint closed"
+    }
+  },
+  "wa": {
+    "templates": {
+      "title": "WA templates",
+      "subtitle": "{total} templates · broadcastable after Meta approval",
+      "newTemplate": "New template",
+      "approvedSection": "Approved",
+      "otherSection": "Pending / rejected",
+      "broadcastQueued": "Broadcast queued · est {count} recipients",
+      "collapse": "Collapse",
+      "expand": "Expand",
+      "sentCount": "Sent {count} times",
+      "perSend": "{cost} per send",
+      "variables": "Variables",
+      "noVariables": "No variables",
+      "useBroadcast": "Broadcast",
+      "status": {
+        "APPROVED": "Approved",
+        "PENDING": "Pending",
+        "REJECTED": "Rejected"
+      },
+      "category": {
+        "MARKETING": "Marketing",
+        "UTILITY": "Utility",
+        "AUTHENTICATION": "Authentication"
+      }
+    },
+    "broadcast": {
+      "title": "Broadcast WA template",
+      "description": "Broadcasting template {template} — confirm target store and estimated cost",
+      "historyTitle": "Broadcast history",
+      "historySubtitle": "Past 90 days of broadcasts",
+      "delivered": "Delivered",
+      "sent": "Sent",
+      "read": "Read",
+      "status": {
+        "sent": "Sent",
+        "scheduled": "Scheduled",
+        "failed": "Failed",
+        "sending": "Sending"
+      },
+      "storeLabel": "Target store",
+      "allStores": "All stores",
+      "estimateBanner": "Please confirm · estimated recipients and cost",
+      "recipients": "recipients",
+      "estimatedCost": "Est. cost",
+      "costDisclaimer": "{perSend} per send (Meta billing, actuals may vary)",
+      "confirmCheck": "I confirm broadcasting to {count} customers for approx {cost}",
+      "variables": "vars",
+      "cancel": "Cancel",
+      "send": "Confirm send ({count})",
+      "stats": {
+        "total": "Total delivered",
+        "broadcasts": "Broadcast count",
+        "cost": "Total cost"
+      },
+      "col": {
+        "template": "Template",
+        "store": "Store",
+        "status": "Status",
+        "delivery": "Delivery",
+        "cost": "Cost",
+        "createdAt": "Sent at"
+      }
+    },
+    "conversations": {
+      "title": "Conversations",
+      "back": "Back",
+      "search": "Search phone or name",
+      "selectHint": "Select a conversation on the left to reply",
+      "empty": "No conversations",
+      "status": {
+        "open": "Open",
+        "resolved": "Resolved",
+        "bot": "Bot"
+      }
+    },
+    "chat": {
+      "replyLocked": "Conversation closed · read-only",
+      "placeholder": "Type a message…",
+      "send": "Send",
+      "phoneHidden": "Hide phone"
+    }
+  },
+  "guard": {
+    "title": "Access denied",
+    "description": "This page requires the {permission} permission. Please contact the boss or finance.",
+    "backHome": "Back to home"
   }
 }
