@@ -1,0 +1,17 @@
+{
+  "name": "seed",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "run:members":   "tsx import-existing.ts --table members",
+    "run:orders":    "tsx import-existing.ts --table orders",
+    "run:stores":    "tsx import-existing.ts --table stores",
+    "run:employees": "tsx import-existing.ts --table employees"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.0"
+  }
+}

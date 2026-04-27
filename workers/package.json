@@ -1,0 +1,22 @@
+{
+  "name": "mrrj-migration",
+  "private": true,
+  "version": "0.1.0",
+  "description": "MRRJ self-hosted migration toolchain (scraper + API + seed)",
+  "scripts": {
+    "typecheck": "pnpm -r typecheck",
+    "deploy:scraper": "pnpm -F scraper deploy",
+    "deploy:api": "pnpm -F api deploy",
+    "dry:scraper": "pnpm -F scraper dry",
+    "dry:api": "pnpm -F api dry"
+  },
+  "packageManager": "pnpm@9.15.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "playwright": "^1.59.1",
+    "tsx": "^4.19.0"
+  }
+}

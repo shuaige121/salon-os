@@ -1,0 +1,863 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Salon OS Lite — Full Map</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script type="module">
+  import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
+  mermaid.initialize({ startOnLoad: true, theme: 'dark', themeVariables: { fontSize: '14px' }});
+</script>
+<style>
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }
+  .role-boss { background: #7c3aed15; border-left: 4px solid #7c3aed; }
+  .role-finance { background: #10b98115; border-left: 4px solid #10b981; }
+  .role-manager { background: #eab30815; border-left: 4px solid #eab308; }
+  .role-staff { background: #3b82f615; border-left: 4px solid #3b82f6; }
+  .role-public { background: #6b728015; border-left: 4px solid #6b7280; }
+  .btn-primary { background: #2563eb; color: white; padding: 4px 12px; border-radius: 6px; font-size: 13px; display: inline-block; margin: 2px; }
+  .btn-secondary { background: #374151; color: #e5e7eb; padding: 4px 12px; border-radius: 6px; font-size: 13px; display: inline-block; margin: 2px; }
+  .btn-danger { background: #dc2626; color: white; padding: 4px 12px; border-radius: 6px; font-size: 13px; display: inline-block; margin: 2px; }
+  .nav-arrow { color: #60a5fa; font-size: 12px; }
+  details summary { cursor: pointer; user-select: none; }
+  details summary::-webkit-details-marker { display: none; }
+  details > summary:before { content: '▶ '; font-size: 0.8em; }
+  details[open] > summary:before { content: '▼ '; }
+  .mermaid { background: #0b0f19; border-radius: 8px; padding: 16px; margin: 12px 0; }
+  .sticky-nav { position: sticky; top: 0; backdrop-filter: blur(10px); background: rgba(17, 24, 39, 0.85); z-index: 10; }
+</style>
+</head>
+<body class="bg-gray-900 text-gray-100 antialiased">
+
+<div class="sticky-nav border-b border-gray-700 px-6 py-3">
+  <div class="max-w-7xl mx-auto flex items-center gap-6 text-sm">
+    <span class="font-bold text-lg">Salon OS Lite</span>
+    <a href="#arch" class="hover:text-blue-400">整体架构</a>
+    <a href="#nav" class="hover:text-blue-400">页面地图</a>
+    <a href="#roles" class="hover:text-blue-400">角色矩阵</a>
+    <a href="#pages" class="hover:text-blue-400">详细页面 (25)</a>
+    <a href="#api" class="hover:text-blue-400">API endpoints</a>
+    <a href="#stack" class="hover:text-blue-400">技术栈</a>
+  </div>
+</div>
+
+<main class="max-w-7xl mx-auto px-6 py-10 space-y-16">
+
+<!-- ========== COVER ========== -->
+<section>
+  <h1 class="text-4xl font-bold mb-3">Salon OS Lite — 全景图</h1>
+  <p class="text-gray-400">11 店美容 POS · lean 重写 · 目标 &lt; 2000 行代码 · 25 页 · ~60 按钮 · ~55 API endpoints</p>
+  <div class="grid grid-cols-4 gap-4 mt-6 text-center">
+    <div class="bg-gray-800 p-4 rounded-lg"><div class="text-3xl font-bold text-purple-400">25</div><div class="text-xs text-gray-400">页面</div></div>
+    <div class="bg-gray-800 p-4 rounded-lg"><div class="text-3xl font-bold text-green-400">18</div><div class="text-xs text-gray-400">逻辑表 (Drizzle 别名 · 15 核心 + discount_approvals + attendance + entity_gst_history)</div></div>
+    <div class="bg-gray-800 p-4 rounded-lg"><div class="text-3xl font-bold text-yellow-400">~60</div><div class="text-xs text-gray-400">按钮</div></div>
+    <div class="bg-gray-800 p-4 rounded-lg"><div class="text-3xl font-bold text-blue-400">~55</div><div class="text-xs text-gray-400">API endpoints</div></div>
+  </div>
+</section>
+
+<!-- ========== ARCHITECTURE ========== -->
+<section id="arch">
+  <h2 class="text-2xl font-bold mb-4 border-b border-gray-700 pb-2">🏗️ 整体架构</h2>
+  <div class="mermaid">
+  graph TB
+    subgraph Browser["🖥️ Browser (salonosg.com)"]
+      NextUI[Next.js 15 App Router]
+      StoreScope[StoreScope Provider<br/>顶栏门店下拉 boss/finance 可切]
+      TQ[TanStack Query hooks]
+      Shadcn[shadcn/ui + Tailwind v4]
+      Charts[Recharts 5 张报表]
+    end
+
+    subgraph Edge["☁️ Cloudflare Edge"]
+      WebWorker[salon-os-web worker<br/>Next.js on OpenNext<br/>SSR + middleware]
+      APIWorker[salon-os-api worker<br/>Hono routes]
+      AuthMid[Auth.js middleware<br/>JWT cookie]
+      Casbin[Casbin policy<br/>一份 policy.csv]
+    end
+
+    subgraph Storage["💾 Cloudflare Storage"]
+      D1[("D1: salon_os_db<br/>44 物理表<br/>18 逻辑 alias")]
+      R2[("R2: receipts PDF")]
+      KV[("KV: session / cache")]
+    end
+
+    subgraph Existing["🔁 持续运行"]
+      Mrrj[🏪 茂日 mrrj<br/>员工实际收银]
+      Ingest[Ingest Worker<br/>hourly cron]
+    end
+
+    subgraph Dormant["💤 Phase 3 预留"]
+      WA[WhatsApp Notifier<br/>Twilio/Meta]
+      DualSig[双重签名 > $1000]
+      Coupon[Coupon Instances]
+    end
+
+    NextUI --> WebWorker
+    TQ -->|/api/*<br/>自动 ?storeId=| APIWorker
+    WebWorker -.-> AuthMid
+    AuthMid --> Casbin
+    APIWorker -->|Drizzle ORM| D1
+    APIWorker --> R2
+    APIWorker --> KV
+    Mrrj ==ingest==> Ingest
+    Ingest ==每小时==> D1
+    APIWorker -.未接线.-> WA
+    APIWorker -.未接线.-> DualSig
+    APIWorker -.未接线.-> Coupon
+  </div>
+
+  <div class="grid grid-cols-2 gap-4 mt-6">
+    <div class="bg-gray-800 p-5 rounded-lg">
+      <h3 class="font-bold text-blue-400 mb-2">✨ 数据流</h3>
+      <ol class="text-sm text-gray-300 space-y-1 list-decimal list-inside">
+        <li>员工在茂日收银 → 茂日 DB 存订单</li>
+        <li>Ingest worker 每小时拉茂日 → D1</li>
+        <li>salon-os-lite web 读 D1 → 报表/会员/订单展示</li>
+        <li>lite 支持写入但员工不用（继续茂日），lite 写 path 只为找 bug</li>
+      </ol>
+    </div>
+    <div class="bg-gray-800 p-5 rounded-lg">
+      <h3 class="font-bold text-blue-400 mb-2">🔐 三层权限 → 一层</h3>
+      <p class="text-sm text-gray-300">老项目：middleware + PermissionGuard + api rbac 手写 3 处 <code class="text-pink-400">if role in [...]</code></p>
+      <p class="text-sm text-gray-300 mt-2">新项目：<strong class="text-green-400">Casbin policy 一处</strong> — 一份 <code class="text-pink-400">policy.csv</code> 定义 <code>role × path × action × scope</code>，middleware 一次查询决定</p>
+    </div>
+  </div>
+
+  <!-- ER diagram (Wave 0 prep 2026-04-24: 加 discount_approvals / attendance / entity_gst_history / gst_rate_bp) -->
+  <h3 class="text-xl font-semibold text-green-400 mt-10 mb-2">🧩 18 逻辑表 ER 关系（Drizzle alias 映射老 44 物理表）</h3>
+  <div class="mermaid">
+  erDiagram
+    stores ||--o{ employees : "home_store"
+    stores ||--o{ orders : ""
+    stores ||--o{ cards : "issued_at"
+    stores ||--o{ attendance : ""
+    stores ||--o{ discount_approvals : "scope"
+    entities ||--o{ stores : ""
+    entities ||--o{ orders : "gst_scope"
+    entities ||--o{ entity_gst_history : "rate_timeline"
+    customers ||--o{ orders : ""
+    customers ||--o{ cards : ""
+    card_types ||--o{ cards : ""
+    orders ||--o{ order_items : ""
+    orders ||--o{ payments : ""
+    orders ||--o{ orders : "refund_of"
+    orders ||--o{ discount_approvals : "optional_link"
+    products ||--o{ order_items : ""
+    employees ||--o{ order_items : "stylist"
+    employees ||--o{ orders : "cashier"
+    employees ||--o{ attendance : ""
+    payment_methods ||--o{ payments : ""
+    cards ||--o{ payments : "balance_used"
+    users ||--o{ audit_log : "actor"
+    users ||--o{ discount_approvals : "requested_by_or_approver"
+    employees ||--|| users : "has_login"
+    roles ||--o{ users : ""
+
+    entities {
+      text id PK
+      text name
+      text uen
+      text gst_reg_number
+      int gst_rate_bp "basis points; 700=7%"
+      text gst_rate_effective_from
+      text status
+    }
+    entity_gst_history {
+      int id PK
+      text entity_id FK
+      int gst_rate_bp
+      text effective_from
+      text effective_to "null=current"
+    }
+    discount_approvals {
+      text id PK
+      text store_id FK
+      text entity_id FK
+      text order_id FK "nullable"
+      text requested_by FK
+      text approver_id FK "nullable while pending"
+      text status "pending/approved/rejected"
+      text routed_to_role "manager/finance/boss"
+      real pct
+      int discount_cents
+      text reason
+      text decided_at
+    }
+    attendance {
+      int id PK
+      text employee_id FK
+      text store_id FK
+      text event_type "clock_in/out break_start/end"
+      text event_at "ISO UTC"
+      text notes
+    }
+    orders {
+      text id PK
+      text order_sn UK
+      text entity_id FK
+      text store_id FK
+      text customer_id FK
+      text cashier_id FK
+      text kind
+      int gross_cents
+      int discount_cents
+      int net_cents
+      int gst_cents
+      text discount_approval_id FK "optional"
+      text business_date "STORED GENERATED SGT"
+    }
+  </div>
+  <p class="text-xs text-gray-400 mt-2">详见 <code class="text-pink-400">DESIGN.md §2 / §2B</code> 完整字段映射。<strong>GST 率不硬编码</strong>：<code>entities.gst_rate_bp</code> 存当前值 + <code>entity_gst_history</code> 存时序，2027 SG GST 涨 9% 改数据不改代码。<strong>折扣审批 / 出勤</strong> 走独立表以支持 workflow 查询，不挤进 <code>orders</code> 或 <code>audit_log</code>。</p>
+</section>
+
+<!-- ========== PAGE NAVIGATION ========== -->
+<section id="nav">
+  <h2 class="text-2xl font-bold mb-4 border-b border-gray-700 pb-2">🗺️ 页面地图（按角色）</h2>
+
+  <h3 class="text-xl font-semibold text-purple-400 mt-6 mb-2">🟣 Boss — 全部 23 页可见</h3>
+  <div class="mermaid">
+  graph LR
+    Login["/login"] --> Dashboard["/dashboard<br/>KPI + trend + 各店对比"]
+    Dashboard --> Cashier["/cashier<br/>收银"]
+    Dashboard --> Orders["/orders<br/>订单列表"]
+    Dashboard --> Members["/members<br/>会员列表"]
+    Dashboard --> Employees["/employees<br/>员工列表"]
+    Dashboard --> Reports["/reports/revenue<br/>收入"]
+    Cashier -.search.-> Members
+    Orders --> OrderDetail["/orders/:sn<br/>详情 退款 作废"]
+    Members --> MemberDetail["/members/:id<br/>4 tab 详情"]
+    Members --> MemberNew["/members/new"]
+    Employees --> EmpDetail["/employees/:id<br/>3 tab 详情"]
+    Reports --> ReportStaff["/reports/staff"]
+    Reports --> ReportPNL["/reports/pnl"]
+    Reports --> ReportGST["/reports/gst"]
+    Reports --> ReportCPF["/reports/cpf"]
+    Dashboard --> Settings["/settings/entities"]
+    Settings --> SetStores["/settings/stores"]
+    Settings --> SetProducts["/settings/products"]
+    Settings --> SetPay["/settings/payment-methods"]
+    Settings --> SetCard["/settings/card-types"]
+    Settings --> SetUsers["/settings/users"]
+  </div>
+
+  <h3 class="text-xl font-semibold text-green-400 mt-8 mb-2">🟢 Finance — 读 + 报表 + settings 只读</h3>
+  <div class="mermaid">
+  graph LR
+    Login["/login"] --> Dashboard["/dashboard<br/>KPI 全局"]
+    Dashboard --> Orders["/orders 全部 读"]
+    Dashboard --> Members["/members 全部 读"]
+    Dashboard --> Employees["/employees 全部 读"]
+    Dashboard --> Reports["/reports/revenue"]
+    Reports --> RS["/reports/staff"]
+    Reports --> RP["/reports/pnl"]
+    Reports --> RG["/reports/gst"]
+    Reports --> RC["/reports/cpf"]
+    Dashboard -.只读.-> Settings["/settings/ ALL"]
+    Members --> MD["/members/:id 读"]
+    Orders --> OD["/orders/:sn 读 无退款"]
+  </div>
+
+  <h3 class="text-xl font-semibold text-yellow-400 mt-8 mb-2">🟡 Manager — 硬绑自己店</h3>
+  <div class="mermaid">
+  graph LR
+    Login["/login"] --> Dashboard["/dashboard<br/>本店日报"]
+    Dashboard --> Cashier["/cashier"]
+    Dashboard --> Orders["/orders 本店"]
+    Dashboard --> Members["/members 本店"]
+    Dashboard --> Emp["/employees 本店"]
+    Dashboard --> Reports["/reports/revenue 本店"]
+    Orders --> OD["/orders/:sn 本店<br/>可退款 不可作废"]
+    Members --> MD["/members/:id 写"]
+    Members --> MNew["/members/new"]
+    Emp --> ED["/employees/:id 读"]
+    Reports --> RS["/reports/staff 本店"]
+    Reports --> RP["/reports/pnl 本店"]
+  </div>
+
+  <h3 class="text-xl font-semibold text-blue-400 mt-8 mb-2">🔵 Staff — 收银 + 自己事</h3>
+  <div class="mermaid">
+  graph LR
+    Login["/login"] --> Dashboard["/dashboard<br/>欢迎 + 快捷"]
+    Dashboard --> Cashier["/cashier 本店"]
+    Dashboard --> Me["/me"]
+    Dashboard --> Clock["/me/clock"]
+    Cashier --> Members["/members 本店 读"]
+    Members --> MD["/members/:id 只读"]
+    Dashboard --> Orders["/orders 本店 读"]
+    Orders --> OD["/orders/:sn 只读 无退款"]
+    Me --> ChgPwd["/change-password"]
+    Dashboard --> RS["/reports/staff 个人"]
+  </div>
+</section>
+
+<!-- ========== ROLE MATRIX ========== -->
+<section id="roles">
+  <h2 class="text-2xl font-bold mb-4 border-b border-gray-700 pb-2">🎭 角色权限矩阵</h2>
+  <div class="overflow-x-auto">
+    <table class="w-full text-sm bg-gray-800 rounded-lg">
+      <thead class="bg-gray-700">
+        <tr><th class="p-3 text-left">页面</th><th class="p-3">🟣 Boss</th><th class="p-3">🟢 Finance</th><th class="p-3">🟡 Manager</th><th class="p-3">🔵 Staff</th></tr>
+      </thead>
+      <tbody class="divide-y divide-gray-700">
+        <tr><td class="p-3 font-mono text-purple-300">/dashboard</td><td class="text-center">✅ KPI</td><td class="text-center">✅ KPI</td><td class="text-center">✅ 本店</td><td class="text-center">✅ 个人</td></tr>
+        <tr><td class="p-3 font-mono text-purple-300">/cashier</td><td class="text-center">✅</td><td class="text-center">❌</td><td class="text-center">✅ 本店</td><td class="text-center">✅ 本店</td></tr>
+        <tr><td class="p-3 font-mono text-purple-300">/orders</td><td class="text-center">✅ 全部</td><td class="text-center">✅ 读</td><td class="text-center">✅ 本店</td><td class="text-center">✅ 本店读</td></tr>
+        <tr><td class="p-3 font-mono text-purple-300">/orders/:sn 退款</td><td class="text-center">✅</td><td class="text-center">❌</td><td class="text-center">✅</td><td class="text-center">❌</td></tr>
+        <tr><td class="p-3 font-mono text-purple-300">/orders/:sn 作废</td><td class="text-center">✅</td><td class="text-center">❌</td><td class="text-center">❌</td><td class="text-center">❌</td></tr>
+        <tr><td class="p-3 font-mono text-purple-300">/members</td><td class="text-center">✅</td><td class="text-center">✅ 读</td><td class="text-center">✅ 本店写</td><td class="text-center">✅ 本店读</td></tr>
+        <tr><td class="p-3 font-mono text-purple-300">/employees</td><td class="text-center">✅ 写</td><td class="text-center">✅ 读</td><td class="text-center">✅ 本店读</td><td class="text-center">❌</td></tr>
+        <tr><td class="p-3 font-mono text-purple-300">/reports/revenue</td><td class="text-center">✅ 全部</td><td class="text-center">✅ 全部</td><td class="text-center">✅ 本店</td><td class="text-center">❌</td></tr>
+        <tr><td class="p-3 font-mono text-purple-300">/reports/staff</td><td class="text-center">✅ 全部</td><td class="text-center">✅ 全部</td><td class="text-center">✅ 本店</td><td class="text-center">✅ 个人</td></tr>
+        <tr><td class="p-3 font-mono text-purple-300">/reports/pnl</td><td class="text-center">✅</td><td class="text-center">✅</td><td class="text-center">✅ 本店</td><td class="text-center">❌</td></tr>
+        <tr><td class="p-3 font-mono text-purple-300">/reports/gst</td><td class="text-center">✅</td><td class="text-center">✅</td><td class="text-center">❌</td><td class="text-center">❌</td></tr>
+        <tr><td class="p-3 font-mono text-purple-300">/reports/cpf</td><td class="text-center">✅</td><td class="text-center">✅</td><td class="text-center">❌</td><td class="text-center">❌</td></tr>
+        <tr><td class="p-3 font-mono text-purple-300">/settings/*</td><td class="text-center">✅ 写</td><td class="text-center">✅ 读</td><td class="text-center">❌</td><td class="text-center">❌</td></tr>
+        <tr><td class="p-3 font-mono text-purple-300">/me · /me/clock</td><td class="text-center">—</td><td class="text-center">—</td><td class="text-center">✅</td><td class="text-center">✅</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ========== DETAILED PAGES ========== -->
+<section id="pages">
+  <h2 class="text-2xl font-bold mb-4 border-b border-gray-700 pb-2">📄 详细页面规格（25 页 · 所有按钮）</h2>
+  <p class="text-gray-400 text-sm mb-4">图例：<span class="btn-primary">主按钮</span> <span class="btn-secondary">次按钮</span> <span class="btn-danger">危险按钮</span> <span class="nav-arrow">↗ = 跳转到</span></p>
+
+  <!-- Page 1 -->
+  <div class="role-public p-5 rounded-lg mb-4">
+    <h3 class="text-lg font-bold">1. <code class="text-purple-300">/login</code> — 登录</h3>
+    <p class="text-xs text-gray-400 mb-3">🔓 无需登录</p>
+    <div><strong>输入：</strong> login_name（autofocus）· password · ☑ 记住我</div>
+    <div class="mt-2"><strong>按钮：</strong>
+      <span class="btn-primary">登录</span><span class="nav-arrow">↗ /dashboard 或 /change-password</span>
+      <span class="btn-secondary">忘记密码？</span> (toast 提示联系 boss)
+    </div>
+    <div class="mt-2 text-xs text-gray-400">错误态：用户名密码错（统一防撞库）· 账户锁定 15min</div>
+  </div>
+
+  <!-- Page 2 -->
+  <div class="role-public p-5 rounded-lg mb-4">
+    <h3 class="text-lg font-bold">2. <code class="text-purple-300">/change-password</code> — 强制改密码</h3>
+    <p class="text-xs text-gray-400 mb-3">🔓 首登强制</p>
+    <div><strong>输入：</strong> 旧密码（000000 初始）· 新密码 ≥8 字符含字母+数字 · 确认新密码</div>
+    <div class="mt-2"><strong>按钮：</strong>
+      <span class="btn-primary">确认修改</span><span class="nav-arrow">↗ /dashboard</span>
+      <span class="btn-secondary">退出登录</span><span class="nav-arrow">↗ /login</span>
+    </div>
+  </div>
+
+  <!-- Page 3 -->
+  <div class="role-public p-5 rounded-lg mb-4">
+    <h3 class="text-lg font-bold">3. <code class="text-purple-300">/403</code> — 权限不足</h3>
+    <p class="text-xs text-gray-400 mb-3">🔓 访问无权页自动跳</p>
+    <div><strong>显示：</strong> shield-alert icon · "权限不足" · "此页需要 {perm_key} 权限。你的角色是 {role}"</div>
+    <div class="mt-2"><strong>按钮：</strong>
+      <span class="btn-primary">返回上一页</span>
+      <span class="btn-secondary">返回首页</span><span class="nav-arrow">↗ /dashboard</span>
+      <span class="btn-secondary">退出登录</span>
+    </div>
+  </div>
+
+  <!-- Page 4 -->
+  <div class="role-boss p-5 rounded-lg mb-4">
+    <h3 class="text-lg font-bold">4. <code class="text-purple-300">/dashboard</code> — 首页 (role-aware)</h3>
+    <p class="text-xs text-gray-400 mb-3">🟣🟢🟡🔵 所有登录用户</p>
+    <details open>
+      <summary class="font-semibold text-purple-400">🟣 Boss / 🟢 Finance 版</summary>
+      <div class="mt-2 text-sm space-y-2">
+        <div><strong>KPI 卡 × 4</strong>（点击跳对应报表）：今日营收 · 今日订单数 · 今日新客 · 本月累计营收</div>
+        <div><strong>主图：</strong>近 30 日营收 Recharts line</div>
+        <div><strong>右侧 table：</strong>各店今日对比（11 行，sort 按 col）</div>
+        <div><strong>按钮：</strong>
+          <span class="btn-primary">查看完整报表</span><span class="nav-arrow">↗ /reports/revenue</span>
+          <span class="btn-secondary">导出今日 CSV</span>
+          (顶栏) Store picker
+        </div>
+      </div>
+    </details>
+    <details class="mt-3">
+      <summary class="font-semibold text-yellow-400">🟡 Manager 版（硬绑本店）</summary>
+      <div class="mt-2 text-sm space-y-2">
+        <div><strong>KPI × 3：</strong>今日本店营收 · 今日本店订单 · 本月本店新客</div>
+        <div><strong>Table：</strong>本店员工业绩 top 5</div>
+        <div><strong>按钮：</strong>
+          <span class="btn-primary">去收银</span><span class="nav-arrow">↗ /cashier</span>
+          <span class="btn-secondary">查看订单</span><span class="nav-arrow">↗ /orders</span>
+          <span class="btn-secondary">本店报表</span><span class="nav-arrow">↗ /reports/revenue</span>
+        </div>
+      </div>
+    </details>
+    <details class="mt-3">
+      <summary class="font-semibold text-blue-400">🔵 Staff 版（StaffHome）</summary>
+      <div class="mt-2 text-sm space-y-2">
+        <div><strong>Greeting：</strong>"早上好，{name} · 今天是 {date}"</div>
+        <div><strong>快捷卡 × 3：</strong>
+          去收银 <span class="nav-arrow">↗ /cashier</span> ·
+          上下班打卡 <span class="nav-arrow">↗ /me/clock</span> ·
+          我的信息 <span class="nav-arrow">↗ /me</span>
+        </div>
+        <div><strong>摘要：</strong>今日服务 N 位客户 · 今日佣金 $X</div>
+      </div>
+    </details>
+  </div>
+
+  <!-- Page 5 -->
+  <div class="role-boss p-5 rounded-lg mb-4">
+    <h3 class="text-lg font-bold">5. <code class="text-purple-300">/cashier</code> — 收银工作台 ⭐ 核心页</h3>
+    <p class="text-xs text-gray-400 mb-3">🟣🟡🔵（🟢 Finance 无访问）</p>
+    <div><strong>布局：</strong>2 栏（左 60% 客户+购物车；右 40% 支付+汇总）</div>
+
+    <details open class="mt-3">
+      <summary class="font-semibold text-green-400">左栏 · 客户区</summary>
+      <div class="mt-2 text-sm space-y-2">
+        <div><strong>未选客户：</strong>
+          <span class="btn-primary">搜客户</span><span class="nav-arrow">→ modal</span>
+          <span class="btn-secondary">走单散客</span>
+        </div>
+        <div><strong>已选客户：</strong>显示 avatar · name · phone · 卡余额(paid+gift) · 最近 N 单
+          <span class="btn-secondary">换客户</span>
+          <span class="btn-secondary">清空</span>
+        </div>
+        <div class="pl-4 border-l-2 border-gray-600 ml-2 text-gray-400"><strong>搜客户 modal：</strong>手机/姓名/卡号搜 · 列表（10 条）· 每条 <span class="btn-secondary">选择</span> · 底部 <span class="btn-primary">新建会员</span></div>
+        <div class="pl-4 border-l-2 border-gray-600 ml-2 text-gray-400"><strong>新建会员 modal：</strong>form (name + phone + gender + birthday + 主店 + 备注) · <span class="btn-primary">保存并选入</span></div>
+      </div>
+    </details>
+
+    <details open class="mt-3">
+      <summary class="font-semibold text-green-400">左栏 · 购物车区</summary>
+      <div class="mt-2 text-sm space-y-2">
+        <div><strong>Table：</strong>商品 | 类型 | qty [−][+] | 单价 | 折扣[改] | 小计 | stylist[select] | 佣金(auto) | <span class="btn-danger">× 删除</span></div>
+        <div><strong>按钮：</strong>
+          <span class="btn-primary">加服务/商品</span><span class="nav-arrow">→ 商品搜索 modal</span>
+          <span class="btn-secondary">加优惠券</span><span class="nav-arrow">→ coupon 选择 modal</span>
+          <span class="btn-secondary">加手工费</span>
+          <span class="btn-danger">清空购物车</span>
+        </div>
+        <div class="pl-4 border-l-2 border-gray-600 ml-2 text-gray-400"><strong>商品搜索 modal：</strong>Tabs(服务/零售/套餐/优惠券) · search · list · 加入时子 form (qty + stylist)</div>
+      </div>
+    </details>
+
+    <details open class="mt-3">
+      <summary class="font-semibold text-green-400">右栏 · 汇总 + 支付</summary>
+      <div class="mt-2 text-sm space-y-2">
+        <div><strong>汇总显示：</strong>（GST rate 从 <code class="text-pink-400">entities.gst_rate_bp</code> 读，不硬编码）<pre class="bg-gray-900 p-2 rounded text-xs inline-block">小计      $150.00
+折扣      -$15.00 [申请折扣]
+GST(X%)   +$Y    &larr; X% 来自 entity.gst_rate_bp/100
+─────────────────
+应付      $144.45</pre></div>
+        <div><strong>[申请折扣] modal：</strong>% 或 cents · 原因 textarea · <span class="btn-primary">提交申请</span> → 写独立 <code class="text-pink-400">discount_approvals</code> 表 (status=pending) → 每 3s 轮询 <code>GET /discount-approvals/:id</code> → approved/rejected 更新 UI，approved 后 <code>discount_approval_id</code> 带入 <code>POST /orders</code></div>
+        <div><strong>支付方式区：</strong>多条 split 列表（每条 方式 select / 金额 / reference / <span class="btn-danger">删</span>）·
+          <span class="btn-secondary">+ 加支付方式</span>
+          <span class="btn-secondary">+ 用会员卡付</span>
+        </div>
+        <div><strong>底部提交：</strong>
+          <span class="btn-primary">提交订单</span><span class="nav-arrow">→ 打印 modal</span>
+          <span class="btn-secondary">暂存草稿</span>
+          <span class="btn-danger">重置</span>
+        </div>
+        <div class="pl-4 border-l-2 border-gray-600 ml-2 text-gray-400"><strong>打印 modal（提交成功后）：</strong>预览 HTML · <span class="btn-primary">打印</span> <span class="btn-secondary">完成开下一单</span></div>
+      </div>
+    </details>
+    <div class="mt-3 text-xs text-gray-400"><strong>API：</strong> GET /members/search · POST /members · GET /products/search · GET /members/:id/cards · POST /discount-approvals · POST /orders · GET /orders/:sn/receipt.pdf</div>
+  </div>
+
+  <!-- Page 6 -->
+  <div class="role-boss p-5 rounded-lg mb-4">
+    <h3 class="text-lg font-bold">6. <code class="text-purple-300">/orders</code> — 订单列表</h3>
+    <p class="text-xs text-gray-400 mb-3">🟣🟢🟡🔵</p>
+    <div><strong>筛选器（URL params 持久化）：</strong>店选 · 日期 range(preset: 今天/昨天/本周/本月) · 状态 · 类型(consume/topup/…) · 收银员 · 搜索(订单号/客户名/手机)</div>
+    <div class="mt-2"><strong>按钮：</strong>
+      <span class="btn-primary">去收银</span><span class="nav-arrow">↗ /cashier</span>
+      <span class="btn-secondary">导出 CSV</span>(🟣🟢🟡)
+      <span class="btn-secondary">重置筛选</span>
+    </div>
+    <div class="mt-2"><strong>Table：</strong>订单号 | 日期 | 店 | 类型 | 客户 | 收银员 | 净额 | 状态 | <span class="btn-secondary">查看</span> <span class="nav-arrow">↗ /orders/:sn</span></div>
+    <div class="mt-2 text-xs text-gray-400">退款行标红底 · 草稿标黄底 · 分页 20/50/100</div>
+  </div>
+
+  <!-- Page 7 -->
+  <div class="role-boss p-5 rounded-lg mb-4">
+    <h3 class="text-lg font-bold">7. <code class="text-purple-300">/orders/:sn</code> — 订单详情</h3>
+    <p class="text-xs text-gray-400 mb-3">🟣🟢🟡🔵</p>
+    <div><strong>Header：</strong>订单号 + 状态 badge · <span class="btn-secondary">← 返回</span></div>
+    <div class="mt-2"><strong>主卡：</strong>日期/类型/状态/店/收银员/操作员/客户(link) · 退款链 refund_of · 折扣审批人</div>
+    <div class="mt-2"><strong>Table items：</strong>商品 | 类型 | qty | 单价 | 行折扣 | 小计 | stylist | 佣金</div>
+    <div class="mt-2"><strong>Payments list：</strong>方式 | 金额 | reference | 会员卡 | 扣款类型</div>
+    <div class="mt-2"><strong>Totals：</strong>小计/折扣/GST/应付/已付</div>
+    <div class="mt-2"><strong>Actions：</strong>
+      <span class="btn-primary">打印小票</span>(all)
+      <span class="btn-secondary">退款</span>(🟣🟡)<span class="nav-arrow">→ refund modal (全额/部分+原因)</span>
+      <span class="btn-secondary">导出 JSON</span>(debug)
+      <span class="btn-danger">作废订单</span>(🟣, 仅当日)
+    </div>
+    <div class="mt-2 text-xs text-gray-400">底部 audit log 折叠：创建/修改/退款/作废事件</div>
+  </div>
+
+  <!-- Page 8 -->
+  <div class="role-boss p-5 rounded-lg mb-4">
+    <h3 class="text-lg font-bold">8. <code class="text-purple-300">/members</code> — 会员列表</h3>
+    <p class="text-xs text-gray-400 mb-3">🟣🟢🟡🔵</p>
+    <div><strong>筛选器：</strong>搜索(name/phone/card sn, debounce 300ms) · 状态 · 主店(🟣🟢 可选; 其他硬绑)</div>
+    <div class="mt-2"><strong>按钮：</strong>
+      <span class="btn-primary">新建会员</span>(🟣🟡)<span class="nav-arrow">↗ /members/new</span>
+      <span class="btn-secondary">导出 CSV</span>(🟣🟢🟡)
+    </div>
+    <div class="mt-2"><strong>Table：</strong>姓名 | 手机 | 性别 | 生日 | 主店 | 消费次数 | 最后消费 | 状态 | <span class="btn-secondary">查看</span><span class="nav-arrow">↗ /members/:id</span></div>
+  </div>
+
+  <!-- Page 9 -->
+  <div class="role-boss p-5 rounded-lg mb-4">
+    <h3 class="text-lg font-bold">9. <code class="text-purple-300">/members/:id</code> — 会员详情（4 tab）</h3>
+    <p class="text-xs text-gray-400 mb-3">🟣🟢🟡🔵</p>
+    <details open><summary class="font-semibold">9.1 基础信息 tab</summary>
+      <div class="text-sm mt-2">
+        <strong>Form (🟣🟡 可写 / 🟢🔵 只读)：</strong>name · phone · email · gender · birthday(+solar/lunar) · 主店 · 偏好语言 · 来源 · 备注
+        <div class="mt-2"><strong>按钮：</strong>
+          <span class="btn-primary">保存修改</span>
+          <span class="btn-secondary">封禁/解封</span>(🟣)
+          <span class="btn-danger">重置所有卡余额</span>(🟣, 二次确认)
+        </div>
+      </div>
+    </details>
+    <details class="mt-2"><summary class="font-semibold">9.2 卡余额 tab</summary>
+      <div class="text-sm mt-2"><strong>Table：</strong>卡类型 | real 余额 | gift 余额 | points | 状态 | 发卡店 | 发卡日 | 过期 | actions
+        <div class="mt-2"><strong>按钮：</strong>
+          <span class="btn-primary">开新卡</span>(🟣🟡)<span class="nav-arrow">↗ /cashier?action=open_card</span>
+          <span class="btn-danger">调整余额</span>(🟣 每行, 强制 audit_log)
+        </div>
+      </div>
+    </details>
+    <details class="mt-2"><summary class="font-semibold">9.3 订单历史 tab</summary>
+      <div class="text-sm mt-2">Table: 订单号 | 日期 | 类型 | 店 | 金额 | 状态 · 行 click ↗ /orders/:sn · Filter: 日期 range + 类型</div>
+    </details>
+    <details class="mt-2"><summary class="font-semibold">9.4 备注 tab</summary>
+      <div class="text-sm mt-2">长 textarea 显示历史编辑 · <span class="btn-primary">保存</span></div>
+    </details>
+  </div>
+
+  <!-- Page 10 -->
+  <div class="role-boss p-5 rounded-lg mb-4">
+    <h3 class="text-lg font-bold">10. <code class="text-purple-300">/members/new</code> — 新建会员</h3>
+    <p class="text-xs text-gray-400 mb-3">🟣🟡</p>
+    <div><strong>Form：</strong>name(必) · phone(必/唯一) · email · gender · birthday · 主店 · 偏好语言 · 备注</div>
+    <div class="mt-2"><strong>按钮：</strong>
+      <span class="btn-primary">保存</span><span class="nav-arrow">↗ /members/{new_id}</span>
+      <span class="btn-secondary">保存并开卡</span><span class="nav-arrow">↗ /cashier?action=open_card</span>
+      <span class="btn-secondary">取消</span><span class="nav-arrow">↗ /members</span>
+    </div>
+    <div class="mt-2 text-xs text-gray-400">校验：phone E.164 格式 · phone 已存在 → 提示并 link existing 会员</div>
+  </div>
+
+  <!-- Page 11 -->
+  <div class="role-boss p-5 rounded-lg mb-4">
+    <h3 class="text-lg font-bold">11. <code class="text-purple-300">/employees</code> — 员工列表</h3>
+    <p class="text-xs text-gray-400 mb-3">🟣🟢🟡</p>
+    <div><strong>筛选：</strong>搜索(name/phone) · 主店 · post(经理/发型师/学徒/收银) · 状态</div>
+    <div class="mt-2"><strong>按钮：</strong>
+      <span class="btn-primary">添加员工</span>(🟣)
+      <span class="btn-secondary">导出 CSV</span>
+    </div>
+    <div class="mt-2"><strong>Table：</strong>姓名 | 手机 | 职位 | 主店 | 入职日 | 佣金率 | 本月业绩 | 状态 · 姓名 click ↗ /employees/:id</div>
+  </div>
+
+  <!-- Page 12 -->
+  <div class="role-boss p-5 rounded-lg mb-4">
+    <h3 class="text-lg font-bold">12. <code class="text-purple-300">/employees/:id</code> — 员工详情（3 tab）</h3>
+    <p class="text-xs text-gray-400 mb-3">🟣🟢🟡</p>
+    <details open><summary class="font-semibold">12.1 基础信息</summary>
+      <div class="text-sm mt-2">
+        <strong>Form (🟣 写 / 🟢🟡 读)：</strong>display_name · phone · post · 国籍 · work_pass · 主店 · 入职日 · 离职日 · 佣金 bp · 基本工资
+        <div class="mt-2"><strong>按钮：</strong>
+          <span class="btn-primary">保存</span>
+          <span class="btn-secondary">登录账号</span>(🟣)<span class="nav-arrow">↗ /settings/users?employee_id=:id</span>
+          <span class="btn-danger">标记离职</span>(🟣)
+        </div>
+      </div>
+    </details>
+    <details class="mt-2"><summary class="font-semibold">12.2 本月业绩</summary>
+      <div class="text-sm mt-2">KPI: 订单数/销售额/佣金/avg ticket · Chart: 近 6 月月度业绩</div>
+    </details>
+    <details class="mt-2"><summary class="font-semibold">12.3 历史</summary>
+      <div class="text-sm mt-2">Timeline from audit_log：入职 · 转店 · 加薪 · 改佣金率</div>
+    </details>
+  </div>
+
+  <!-- Page 13 -->
+  <div class="role-boss p-5 rounded-lg mb-4">
+    <h3 class="text-lg font-bold">13. <code class="text-purple-300">/reports/revenue</code> — 收入报表</h3>
+    <p class="text-xs text-gray-400 mb-3">🟣🟢🟡</p>
+    <div><strong>筛选：</strong>店选 · 日期 range (preset × 6) · <strong>分组</strong> select: day/month/store/service/payment_method/staff/topup</div>
+    <div class="mt-2"><strong>按钮：</strong>
+      <span class="btn-secondary">导出 CSV</span>
+      <span class="btn-secondary">含退款 toggle</span>
+    </div>
+    <div class="mt-2"><strong>主图：</strong>Recharts stacked bar (X=分组维度 / Y=net cents / color=kind)</div>
+    <div class="mt-2"><strong>汇总卡：</strong>总营收 · 总订单 · avg ticket · 退款金额</div>
+    <div class="mt-2"><strong>明细 Table：</strong>分组 | 订单数 | 净额 | 消费 | 充值 | 套餐 | avg ticket</div>
+  </div>
+
+  <!-- Page 14 -->
+  <div class="role-boss p-5 rounded-lg mb-4">
+    <h3 class="text-lg font-bold">14. <code class="text-purple-300">/reports/staff</code> — 员工业绩</h3>
+    <p class="text-xs text-gray-400 mb-3">🟣🟢🟡🔵</p>
+    <div><strong>筛选：</strong>店选 · 日期 · 排序(销售额/佣金/订单数)</div>
+    <div class="mt-2"><strong>Tabs (🟣🟢🟡 可切；🔵 只看 performance)：</strong>业绩 · 佣金明细 · 出勤</div>
+    <div class="mt-2"><strong>主 Table：</strong>排名 | 员工 | 订单数 | 销售额 | 佣金 | avg ticket · 员工 click ↗ /employees/:id</div>
+    <div class="mt-2"><strong>按钮：</strong><span class="btn-secondary">导出 CSV</span></div>
+  </div>
+
+  <!-- Page 15 -->
+  <div class="role-boss p-5 rounded-lg mb-4">
+    <h3 class="text-lg font-bold">15. <code class="text-purple-300">/reports/pnl</code> — 店铺 P&amp;L</h3>
+    <p class="text-xs text-gray-400 mb-3">🟣🟢🟡</p>
+    <div><strong>筛选：</strong>Month select · 店选(或全部合并)</div>
+    <div class="mt-2"><strong>大卡：</strong>本月 P&L 净利 · Breakdown: 营收(消费/充值/套餐) + COGS + 人工(基工+佣金+FWL) + 净利</div>
+    <div class="mt-2"><strong>Chart：</strong>近 12 月 P&L trend (line 2 series: revenue + net)</div>
+    <div class="mt-2"><strong>Table：</strong>店 × P&L 维度 matrix</div>
+  </div>
+
+  <!-- Page 16 -->
+  <div class="role-boss p-5 rounded-lg mb-4">
+    <h3 class="text-lg font-bold">16. <code class="text-purple-300">/reports/gst</code> — GST 月报</h3>
+    <p class="text-xs text-gray-400 mb-3">🟣🟢</p>
+    <div><strong>筛选：</strong>Month · Entity</div>
+    <div class="mt-2"><strong>主卡：</strong>Output tax ({gst_rate} 销售) − Input tax (进项) = 应缴 GST · <span class="text-yellow-300 text-xs">rate 来自 <code>entities.gst_rate_bp</code> + <code>entity_gst_history</code> lookup，<strong>不硬编码</strong>；2027 SG GST 调 9% 改 entity 一行即生效</span></div>
+    <div class="mt-2"><strong>按钮：</strong>
+      <span class="btn-primary">导出 GST F5 CSV</span> (IRAS 格式)
+      <span class="btn-secondary">编辑 Input tax</span>(🟣)<span class="nav-arrow">→ modal 手输进项</span>
+    </div>
+    <div class="mt-2"><strong>明细 table：</strong>每笔销售 GST 分解 (含 <code>gst_rate_bp</code> 列做 audit 可回溯 rate)</div>
+  </div>
+
+  <!-- Page 17 -->
+  <div class="role-boss p-5 rounded-lg mb-4">
+    <h3 class="text-lg font-bold">17. <code class="text-purple-300">/reports/cpf</code> — 员工 CPF</h3>
+    <p class="text-xs text-gray-400 mb-3">🟣🟢</p>
+    <div><strong>筛选：</strong>Month · Entity</div>
+    <div class="mt-2"><strong>Table：</strong>员工 | 国籍 | 工签 | 基本工资 | 佣金 | 应发 | CPF(雇主) | CPF(员工) | FWL | 净发</div>
+    <div class="mt-2"><strong>按钮：</strong><span class="btn-primary">导出 CPF CSV</span> (IRAS / CPF Board 格式)</div>
+  </div>
+
+  <!-- Pages 18-23 -->
+  <div class="role-boss p-5 rounded-lg mb-4">
+    <h3 class="text-lg font-bold">18-23. <code class="text-purple-300">/settings/*</code> — 6 张 CRUD（refine.dev 自动生成）</h3>
+    <p class="text-xs text-gray-400 mb-3">🟣 写 · 🟢 读</p>
+    <p class="text-sm mb-3">统一 pattern: table + search + filter + pagination + modal form · Delete = soft delete (status='archived')</p>
+    <div class="space-y-2 text-sm">
+      <div><strong>18. /settings/entities</strong> — 法人：name / UEN / GST reg / 状态 · <span class="btn-primary">+ 新建</span></div>
+      <div><strong>19. /settings/stores</strong> — 门店：name / entity / address / phone / 状态 · <span class="btn-primary">+ 新建</span></div>
+      <div><strong>20. /settings/products</strong> — 服务+零售：name / kind(service/retail/package/coupon/gift) / list_price / 佣金 bp / status · filter by kind · <span class="btn-primary">+ 新建</span></div>
+      <div><strong>21. /settings/payment-methods</strong> — 支付方式：name / kind / MDR% / status · <span class="btn-primary">+ 新建</span></div>
+      <div><strong>22. /settings/card-types</strong> — 卡类型：name / 加赠% / 最低充值 / status · <span class="btn-primary">+ 新建</span></div>
+      <div><strong>23. /settings/users</strong> — 用户与角色：login_name / employee / roles / status · per row: <span class="btn-secondary">改密 reset→000000</span> <span class="btn-secondary">改角色</span> <span class="btn-danger">冻结</span> · <span class="btn-primary">+ 新建</span></div>
+    </div>
+  </div>
+
+  <!-- Page 24 -->
+  <div class="role-staff p-5 rounded-lg mb-4">
+    <h3 class="text-lg font-bold">24. <code class="text-purple-300">/me</code> — 我的（3 tab）</h3>
+    <p class="text-xs text-gray-400 mb-3">🔵 Staff / 🟡 Manager 自己也可看</p>
+    <div><strong>Header：</strong>avatar + name + post + store</div>
+    <details open><summary class="font-semibold">24.1 今天</summary>
+      <div class="text-sm mt-2">上班时间 · 已服务 N 客户 · 今天佣金 · 今天 order items 列表</div>
+    </details>
+    <details class="mt-2"><summary class="font-semibold">24.2 本月</summary>
+      <div class="text-sm mt-2">订单数/销售额/佣金 · 出勤天数 · Chart: 本月每日 trend</div>
+    </details>
+    <details class="mt-2"><summary class="font-semibold">24.3 个人信息</summary>
+      <div class="text-sm mt-2">只读: name/phone/post/主店/国籍/入职日/佣金 bp · 可改: 备用联系电话 ·
+        <span class="btn-secondary">修改密码</span><span class="nav-arrow">↗ /change-password</span>
+      </div>
+    </details>
+    <div class="mt-2"><strong>主按钮：</strong><span class="btn-primary">去打卡</span><span class="nav-arrow">↗ /me/clock</span></div>
+  </div>
+
+  <!-- Page 25 -->
+  <div class="role-staff p-5 rounded-lg mb-4">
+    <h3 class="text-lg font-bold">25. <code class="text-purple-300">/me/clock</code> — 打卡</h3>
+    <p class="text-xs text-gray-400 mb-3">🔵🟡</p>
+    <div><strong>状态显示：</strong>
+      <div class="mt-2 text-sm space-y-1">
+        <div>🌅 未打卡 → "今天还没上班" + 大按钮 <span class="btn-primary">上班打卡</span></div>
+        <div>⏰ 已打卡未下班 → "已上班 X 小时" + 大按钮 <span class="btn-primary">下班打卡</span></div>
+        <div>✅ 已下班 → "今日已下班" + 看历史 link</div>
+      </div>
+    </div>
+    <div class="mt-2"><strong>今日事件 list：</strong>09:15 上班 / 13:00 午休开始 / 13:45 午休结束 / 18:30 下班</div>
+    <div class="mt-2 text-xs text-gray-400"><strong>API：</strong>POST /me/clock {action:'in'|'out'} · GET /me/clock/today</div>
+  </div>
+</section>
+
+<!-- ========== BUTTON SUMMARY ========== -->
+<section id="btn-summary">
+  <h2 class="text-2xl font-bold mb-4 border-b border-gray-700 pb-2">🎛️ 按钮总表</h2>
+  <div class="overflow-x-auto">
+    <table class="w-full text-sm bg-gray-800 rounded-lg">
+      <thead class="bg-gray-700"><tr><th class="p-2 text-left">页面</th><th class="p-2">主按钮</th><th class="p-2">次按钮</th><th class="p-2">危险按钮</th><th class="p-2">合计</th></tr></thead>
+      <tbody class="divide-y divide-gray-700">
+        <tr><td class="p-2 font-mono">/login</td><td>登录</td><td>忘记密码</td><td>—</td><td class="text-center">2</td></tr>
+        <tr><td class="p-2 font-mono">/change-password</td><td>确认修改</td><td>退出</td><td>—</td><td class="text-center">2</td></tr>
+        <tr><td class="p-2 font-mono">/403</td><td>返回上页</td><td>回首页/退出</td><td>—</td><td class="text-center">3</td></tr>
+        <tr><td class="p-2 font-mono">/dashboard (Boss)</td><td>查看完整报表</td><td>导出 CSV + 顶栏 store picker</td><td>—</td><td class="text-center">2</td></tr>
+        <tr><td class="p-2 font-mono">/dashboard (Staff)</td><td>去收银 / 去打卡 / 我的</td><td>—</td><td>—</td><td class="text-center">3</td></tr>
+        <tr class="bg-gray-850"><td class="p-2 font-mono text-yellow-300">/cashier ⭐</td><td>提交订单 / 搜客户</td><td>加服务/加优惠券/加手工费/申请折扣/加支付/换客户/暂存/打印</td><td>清空购物车/重置</td><td class="text-center font-bold">~12</td></tr>
+        <tr><td class="p-2 font-mono">/orders</td><td>去收银</td><td>导出/重置</td><td>—</td><td class="text-center">3</td></tr>
+        <tr><td class="p-2 font-mono">/orders/:sn</td><td>打印小票</td><td>退款/导出</td><td>作废</td><td class="text-center">4</td></tr>
+        <tr><td class="p-2 font-mono">/members</td><td>新建会员</td><td>导出</td><td>—</td><td class="text-center">2</td></tr>
+        <tr><td class="p-2 font-mono">/members/:id</td><td>保存修改</td><td>开新卡/调整余额</td><td>封禁/重置余额</td><td class="text-center">5</td></tr>
+        <tr><td class="p-2 font-mono">/members/new</td><td>保存</td><td>保存并开卡/取消</td><td>—</td><td class="text-center">3</td></tr>
+        <tr><td class="p-2 font-mono">/employees</td><td>添加员工</td><td>导出</td><td>—</td><td class="text-center">2</td></tr>
+        <tr><td class="p-2 font-mono">/employees/:id</td><td>保存</td><td>登录账号</td><td>标记离职</td><td class="text-center">3</td></tr>
+        <tr><td class="p-2 font-mono">/reports/revenue</td><td>—</td><td>导出/切分组</td><td>—</td><td class="text-center">2</td></tr>
+        <tr><td class="p-2 font-mono">/reports/staff</td><td>—</td><td>导出/切 tab</td><td>—</td><td class="text-center">2</td></tr>
+        <tr><td class="p-2 font-mono">/reports/pnl</td><td>—</td><td>切 month</td><td>—</td><td class="text-center">1</td></tr>
+        <tr><td class="p-2 font-mono">/reports/gst</td><td>导出 F5</td><td>编辑 Input tax</td><td>—</td><td class="text-center">2</td></tr>
+        <tr><td class="p-2 font-mono">/reports/cpf</td><td>导出</td><td>—</td><td>—</td><td class="text-center">1</td></tr>
+        <tr><td class="p-2 font-mono">/settings/* (×6)</td><td>+ 新建</td><td>编辑(行)</td><td>归档(行)</td><td class="text-center">3 × 6 = 18</td></tr>
+        <tr><td class="p-2 font-mono">/me</td><td>去打卡/修改密码</td><td>切 tab</td><td>—</td><td class="text-center">2</td></tr>
+        <tr><td class="p-2 font-mono">/me/clock</td><td>上班/下班</td><td>—</td><td>—</td><td class="text-center">1</td></tr>
+        <tr class="bg-gray-700 font-bold"><td class="p-2">TOTAL</td><td colspan="3"></td><td class="text-center">~70 按钮</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ========== API ========== -->
+<section id="api">
+  <h2 class="text-2xl font-bold mb-4 border-b border-gray-700 pb-2">🔌 API Endpoints (~55)</h2>
+  <div class="grid grid-cols-2 gap-4 text-sm">
+    <div class="bg-gray-800 p-4 rounded-lg">
+      <h4 class="font-semibold text-purple-300 mb-2">Auth (3)</h4>
+      <ul class="font-mono text-xs space-y-1 text-gray-300">
+        <li>POST /auth/login</li>
+        <li>POST /auth/logout</li>
+        <li>POST /auth/change-password</li>
+      </ul>
+    </div>
+    <div class="bg-gray-800 p-4 rounded-lg">
+      <h4 class="font-semibold text-purple-300 mb-2">Members (5)</h4>
+      <ul class="font-mono text-xs space-y-1 text-gray-300">
+        <li>GET /members</li>
+        <li>POST /members</li>
+        <li>GET /members/:id</li>
+        <li>PATCH /members/:id</li>
+        <li>GET /members/:id/cards</li>
+        <li>GET /members/:id/orders</li>
+        <li>GET /members/search</li>
+      </ul>
+    </div>
+    <div class="bg-gray-800 p-4 rounded-lg">
+      <h4 class="font-semibold text-purple-300 mb-2">Orders (5)</h4>
+      <ul class="font-mono text-xs space-y-1 text-gray-300">
+        <li>GET /orders</li>
+        <li>POST /orders (submit)</li>
+        <li>GET /orders/:sn</li>
+        <li>POST /orders/:sn/refund</li>
+        <li>POST /orders/:sn/void</li>
+        <li>GET /orders/:sn/receipt.pdf</li>
+      </ul>
+    </div>
+    <div class="bg-gray-800 p-4 rounded-lg">
+      <h4 class="font-semibold text-purple-300 mb-2">Products (2)</h4>
+      <ul class="font-mono text-xs space-y-1 text-gray-300">
+        <li>GET /products</li>
+        <li>GET /products/search?kind=</li>
+      </ul>
+    </div>
+    <div class="bg-gray-800 p-4 rounded-lg">
+      <h4 class="font-semibold text-purple-300 mb-2">Employees (4)</h4>
+      <ul class="font-mono text-xs space-y-1 text-gray-300">
+        <li>GET /employees</li>
+        <li>GET /employees/:id</li>
+        <li>PATCH /employees/:id</li>
+        <li>GET /employees/:id/stats</li>
+        <li>GET /employees/:id/history</li>
+      </ul>
+    </div>
+    <div class="bg-gray-800 p-4 rounded-lg">
+      <h4 class="font-semibold text-purple-300 mb-2">Reports (5)</h4>
+      <ul class="font-mono text-xs space-y-1 text-gray-300">
+        <li>GET /reports/revenue?groupBy=</li>
+        <li>GET /reports/staff/performance</li>
+        <li>GET /reports/staff/commission</li>
+        <li>GET /reports/staff/attendance</li>
+        <li>GET /reports/pnl</li>
+        <li>GET /reports/gst</li>
+        <li>GET /reports/cpf</li>
+      </ul>
+    </div>
+    <div class="bg-gray-800 p-4 rounded-lg">
+      <h4 class="font-semibold text-purple-300 mb-2">Self / Staff (4)</h4>
+      <ul class="font-mono text-xs space-y-1 text-gray-300">
+        <li>GET /me</li>
+        <li>GET /me/today</li>
+        <li>GET /me/month</li>
+        <li>POST /me/clock {action}</li>
+        <li>GET /me/clock/today</li>
+      </ul>
+    </div>
+    <div class="bg-gray-800 p-4 rounded-lg">
+      <h4 class="font-semibold text-purple-300 mb-2">Settings CRUD × 6 (~24)</h4>
+      <ul class="font-mono text-xs space-y-1 text-gray-300">
+        <li>/settings/entities (GET/POST/PATCH)</li>
+        <li>/settings/stores (GET/POST/PATCH)</li>
+        <li>/settings/products (GET/POST/PATCH)</li>
+        <li>/settings/payment-methods (...)</li>
+        <li>/settings/card-types (...)</li>
+        <li>/settings/users (...)</li>
+      </ul>
+    </div>
+    <div class="bg-gray-800 p-4 rounded-lg">
+      <h4 class="font-semibold text-purple-300 mb-2">Stats / Misc (5)</h4>
+      <ul class="font-mono text-xs space-y-1 text-gray-300">
+        <li>GET /stats/overview</li>
+        <li>GET /stats/trend</li>
+        <li>GET /stats/by-store</li>
+        <li>GET /tenant/summary</li>
+        <li>GET /health</li>
+      </ul>
+    </div>
+    <div class="bg-gray-800 p-4 rounded-lg">
+      <h4 class="font-semibold text-purple-300 mb-2">Discount approvals (2)</h4>
+      <ul class="font-mono text-xs space-y-1 text-gray-300">
+        <li>POST /discount-approvals</li>
+        <li>GET /discount-approvals/:id</li>
+        <li>PATCH /discount-approvals/:id (approve/reject)</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ========== STACK ========== -->
+<section id="stack">
+  <h2 class="text-2xl font-bold mb-4 border-b border-gray-700 pb-2">🧱 技术栈 · 全部现成模板</h2>
+  <div class="overflow-x-auto">
+    <table class="w-full text-sm bg-gray-800 rounded-lg">
+      <thead class="bg-gray-700"><tr><th class="p-3 text-left">层</th><th class="p-3 text-left">选择</th><th class="p-3 text-left">理由</th></tr></thead>
+      <tbody class="divide-y divide-gray-700">
+        <tr><td class="p-3">Web framework</td><td class="p-3 text-green-400">Next.js 15 (create-cloudflare)</td><td class="p-3 text-gray-400">Cloudflare 官方模板</td></tr>
+        <tr><td class="p-3">API</td><td class="p-3 text-green-400">Hono on Workers</td><td class="p-3 text-gray-400">继承已验证的 handlers</td></tr>
+        <tr><td class="p-3">DB</td><td class="p-3 text-green-400">Cloudflare D1</td><td class="p-3 text-gray-400">继承 44 表现成数据 (F 决策 - 复用 salon_os_db)</td></tr>
+        <tr><td class="p-3">Admin 面板</td><td class="p-3 text-green-400">refine.dev</td><td class="p-3 text-gray-400">settings × 6 张 CRUD 自动生成</td></tr>
+        <tr><td class="p-3">认证</td><td class="p-3 text-green-400">Auth.js + D1 adapter</td><td class="p-3 text-gray-400">替代手搓 PBKDF2 + JWT</td></tr>
+        <tr><td class="p-3">RBAC</td><td class="p-3 text-green-400">Casbin.js + policy.csv</td><td class="p-3 text-gray-400">替代 PermissionGuard + middleware 双层</td></tr>
+        <tr><td class="p-3">ORM</td><td class="p-3 text-green-400">Drizzle + D1 driver</td><td class="p-3 text-gray-400">别名映射老表 · 0 migration</td></tr>
+        <tr><td class="p-3">报表图表</td><td class="p-3 text-green-400">Recharts + SQL 手写</td><td class="p-3 text-gray-400">A 决策 - 自建 ~400 行</td></tr>
+        <tr><td class="p-3">i18n</td><td class="p-3 text-green-400">next-intl</td><td class="p-3 text-gray-400">保留现项目已用</td></tr>
+        <tr><td class="p-3">UI primitives</td><td class="p-3 text-green-400">shadcn/ui + Tailwind v4</td><td class="p-3 text-gray-400">保留</td></tr>
+        <tr><td class="p-3">主题</td><td class="p-3 text-green-400">tweakcn.com 生成</td><td class="p-3 text-gray-400">不手写 CSS variables</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ========== FOOTER ========== -->
+<footer class="border-t border-gray-700 pt-8 text-center text-gray-500 text-sm">
+  <p>Salon OS Lite · Design Doc · <code class="text-pink-400">/home/leonard/salon-os-lite/</code></p>
+  <p class="mt-1">姐妹 docs: <code>DESIGN.md</code> (architecture + schema) · <code>UI-SPEC.md</code> (full text spec)</p>
+</footer>
+
+</main>
+
+</body>
+</html>

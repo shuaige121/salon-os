@@ -15,3 +15,8 @@ migration/seed/sql/
 migration/seed/__pycache__/
 migration/transform/out/
 migration/transform/__pycache__/
+
+# Merged workers repo · generated/heavy artifacts stay out of git
+workers/seed/sql/
+workers/seed/__pycache__/
+workers/pages-dashboard/.wrangler/

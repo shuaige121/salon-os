@@ -1,0 +1,19 @@
+name = "salon-api"
+main = "src/index.ts"
+compatibility_date = "2026-04-01"
+account_id = "f41aba71244aebf80643767410bb1dfc"
+
+# 绑同一个 D1 mrrj-salon (只读)
+[[d1_databases]]
+binding = "DB"
+database_name = "mrrj-salon"
+database_id = "eb3ba744-d44d-4664-82c2-defc935d78c2"
+
+[[kv_namespaces]]
+binding = "CACHE"
+id = "684ca1d251cf4d8a9b44da50e2ec1e62"
+
+# 路由: api.salon.leonardchow.work/*
+[[routes]]
+pattern = "api.salon.leonardchow.work/*"
+zone_id = "33eda7ad489e37353a261e6453559472"

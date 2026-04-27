@@ -12,9 +12,13 @@
 |---|---|
 | 📋 全盘计划 · 单一真相源 | [`docs/MASTER-PLAN.md`](./docs/MASTER-PLAN.md) |
 | 📊 当前进度 | [`docs/PROGRESS.md`](./docs/PROGRESS.md) |
+| 🧭 合并来源索引 | [`docs/MERGED-SOURCES.md`](./docs/MERGED-SOURCES.md) |
+| 🗂️ 计划状态 | [`docs/planning/`](./docs/planning/) |
 | 📝 合同 (Agent 任务包) | [`contracts/`](./contracts/) |
 | ⚙️ Backend API | [`api/`](./api/) |
 | 🎨 Frontend | [`web/`](./web/) |
+| 🕷️ Data Workers | [`workers/`](./workers/) |
+| 🧪 Lite specs | [`docs/lite/`](./docs/lite/) |
 
 ---
 
@@ -43,7 +47,7 @@ Claude (PM / builder) + 5 并行设计 Agent（Sonnet）+ 3 并行 i18n Agent。
 ## Development
 
 ```bash
-pnpm install                   # once — installs api/ + web/ + shared/
+pnpm install                   # once — installs root workspace api/ + web/ + shared/
 
 # web (Next.js 15 + Tailwind 4 + shadcn/ui · Claude Design)
 pnpm -F web dev                # → http://localhost:3000 → /zh-CN/login
@@ -55,11 +59,18 @@ pnpm -F web deploy             # push to salon-os.leonardchow.work
 # api (Hono worker)
 pnpm -F @salon-os/api dev      # wrangler dev
 pnpm -F @salon-os/api deploy   # wrangler deploy
+
+# data workers (nested workspace merged from salon-workers)
+pnpm -C workers install
+pnpm -C workers typecheck
+pnpm -C workers deploy:scraper
+pnpm -C workers deploy:api
 ```
 
 Design tokens live in `web/src/app/globals.css` (source: [`docs/DESIGN-SYSTEM.md`](./docs/DESIGN-SYSTEM.md)).
 Shared domain types in [`shared/types/index.ts`](./shared/types/index.ts).
 Foundation rundown: [`contracts/FOUNDATION-DELIVERABLES.md`](./contracts/FOUNDATION-DELIVERABLES.md).
+Merged source map: [`docs/MERGED-SOURCES.md`](./docs/MERGED-SOURCES.md).
 
 ## License
 

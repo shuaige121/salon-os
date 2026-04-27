@@ -1,0 +1,40 @@
+# Secrets / local env
+.env
+.env.local
+.dev.vars
+*.local
+.secrets/
+auth.json
+
+# Dependencies
+node_modules/
+.wrangler/
+.pnpm-store/
+
+# Build artifacts
+dist/
+build/
+.turbo/
+
+# Seed data (big JSONL / SQL) — keep schema but not bulk data
+seed/sql/*.sql
+seed/*.jsonl
+seed/data/
+!seed/sql/.gitkeep
+
+# Runtime logs / dumps
+*.log
+.DS_Store
+*.tmp
+
+# IDE
+.vscode/
+.idea/
+
+# D1 local DB
+.wrangler/state/
+*.sqlite
+*.db
+
+# Cloudflare
+.wrangler/
