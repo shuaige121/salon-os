@@ -42,7 +42,7 @@
 | POS subflows | `/:locale/cashier/new/apply-discount`, `/coupon-redeem`, `/gift-redeem` | Not connected |
 | Bills | `/:locale/bills`, `/:locale/bills/:sn` | Live |
 | Members | `/:locale/members`, `/:locale/members/:id` | Live for list/detail/create; top-up/tags/points mutation still pending |
-| Staff | `/:locale/staff`, `/:locale/staff/:id`, `/:locale/staff/attendance` | Partial/live: list/detail/reports/anomalies live; schedule/payroll automation pending |
+| Staff | `/:locale/staff`, `/:locale/staff/:id`, `/:locale/staff/attendance` | Partial/live: list/detail/reports/anomalies live; attendance-to-payroll backend first pass is tested; browser schedule/payroll workflow pending |
 | Admin users | `/:locale/admin`, `/:locale/admin/users`, `/:locale/settings/users` | Partial: redirect/list/create/reset mostly live; deactivate/reactivate/detail contract cleanup pending |
 | Admin coupon/gift | `/:locale/admin/coupons`, `/coupons/issue`, `/gifts`, `/gifts/new` | Not connected |
 | Approvals | `/:locale/approvals` | Not connected |
@@ -69,14 +69,19 @@
 3. POS QR defaulted to hardcoded `st_001`.
    - Fixed by omitting `store_id` unless provided, letting backend resolve the current session store.
 
+4. CI still ran retired demo-account production smoke tests.
+   - Fixed by making them explicit opt-in via `LEGACY_PRODUCTION_SMOKE=1`.
+   - Current default CI smoke no longer depends on fake `boss/8888` accounts.
+
 ## Verification
 
 - `pnpm -C web typecheck`: pass.
 - `pnpm -C api typecheck`: pass.
 - `pnpm -C web test:unit`: pass, 238 tests.
-- `pnpm -C api test:unit`: pass, 10 active lean tests.
-- `LOCAL_REAL_OPS=1 ... local-real-ops.spec.ts`: pass, 1 test, 2.9 minutes.
+- `pnpm -C api test:unit`: pass, 12 active lean tests.
+- `pnpm -C web test:e2e --reporter=list`: pass, 1 test / 10 explicitly skipped legacy or local-real gates.
+- `LOCAL_REAL_OPS=1 ... local-real-ops.spec.ts`: pass, 1 test, 3.8 minutes.
 
 ## Verdict
 
-The new version is cleaner and locally operable for the core Salon OS flow. It is not ready to unlock production business pages because Windows POS shell/installer and attendance-to-payroll automation are still missing, and several modules are intentionally not connected.
+The new version is cleaner and locally operable for the core Salon OS flow. It is not ready to unlock production business pages because several modules are still intentionally not connected, and Windows POS hardware acceptance plus full browser payroll E2E are still pending.

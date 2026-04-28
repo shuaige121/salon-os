@@ -11,7 +11,22 @@ LOCAL_REAL_OPS=1 PLAYWRIGHT_BASE_URL=http://127.0.0.1:3000 PLAYWRIGHT_SKIP_WEBSE
   pnpm -C web exec playwright test test/e2e/local-real-ops.spec.ts --project=chromium --reporter=list
 ```
 
-Result: `1 passed (2.9m)`.
+Latest local real-operation result: `1 passed (3.8m)`.
+
+Default CI/browser smoke result after retiring legacy demo-account production
+smokes:
+
+```bash
+pnpm -C web test:e2e --reporter=list
+```
+
+Result: `1 passed, 10 skipped (2.4m)`.
+
+The skipped tests are explicit opt-in gates:
+
+- `LOCAL_REAL_OPS=1`: local full real-operation route sweep.
+- `LEGACY_PRODUCTION_SMOKE=1`: retired production demo-account regression
+  smoke from 2026-04-24.
 
 ## Environment
 
@@ -39,18 +54,18 @@ Result: `1 passed (2.9m)`.
 
 ## Not Covered Yet
 
-- Real Windows POS native shell and installer.
-- Printer, cash drawer, barcode scanner, Wi-Fi/Bluetooth/native machine id bridge.
+- Windows installer field acceptance on a real POS terminal.
+- Printer, cash drawer, barcode scanner, and Bluetooth peripheral integration.
 - Production-domain E2E after business lock removal.
 - First-login password-change browser flow in Playwright; covered by API/unit paths, but should be added as browser E2E.
-- Full payroll cycle from published schedule to deductions, CPF/SDL, approval, lock, paid.
+- Full payroll browser cycle from published schedule to deductions, CPF/SDL, approval, lock, paid.
 - Real complaint/WA/schemes/admin issue/report modules currently marked not connected.
 
 ## Release Rule
 
 `system-paused` remains the production guard until:
 
-1. Windows POS installer exists and terminal registration is tested.
-2. Attendance/payroll automation is live and tested.
+1. Windows POS installer is installed and accepted on real POS hardware.
+2. Attendance/payroll automation has browser E2E coverage for schedule to payroll lock.
 3. Placeholder modules are hidden or backed by real APIs.
 4. Local real-operation gate and production smoke both pass.

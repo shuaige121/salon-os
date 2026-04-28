@@ -1,5 +1,10 @@
 import { expect, test } from "@playwright/test";
 
+test.skip(
+  process.env.LEGACY_PRODUCTION_SMOKE !== "1",
+  "Legacy production smoke uses retired demo accounts; set LEGACY_PRODUCTION_SMOKE=1 to run it explicitly."
+);
+
 /**
  * Salon OS · post-redeploy live smoke (Bug 20260424)
  *
