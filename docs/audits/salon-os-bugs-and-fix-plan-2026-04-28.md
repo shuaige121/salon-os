@@ -54,7 +54,9 @@ This file lists what was found, what was fixed in this pass, and what still bloc
 - `pnpm -C web test:unit`: pass, 8 files / 238 tests.
 - `pnpm -C api test:unit`: pass, 4 files / 12 tests.
 - `git diff --check`: pass.
-- `LOCAL_REAL_OPS=1 PLAYWRIGHT_BASE_URL=http://127.0.0.1:3000 PLAYWRIGHT_SKIP_WEBSERVER=1 pnpm -C web exec playwright test test/e2e/local-real-ops.spec.ts --project=chromium --reporter=list`: pass, 1 test / 2.9 min.
+- `LOCAL_REAL_OPS=1 PLAYWRIGHT_BASE_URL=http://127.0.0.1:3000 PLAYWRIGHT_SKIP_WEBSERVER=1 pnpm -C web exec playwright test test/e2e/local-real-ops.spec.ts --project=chromium --reporter=list`: pass, 1 test / 3.8 min.
+- GitHub main workflow `25029024316`: pass, lint/typecheck/unit + Playwright e2e.
+- GitHub POS Windows Installer workflow `25028245388`: pass, artifact `SalonOS-POS-Setup`.
 
 ## Local Real-Operation Coverage
 
@@ -71,9 +73,9 @@ The Playwright local gate completed:
 
 ## Remaining Blockers
 
-1. Windows POS installer still must be built on a Windows runner.
-   - Code, NSIS script, and GitHub Actions workflow exist.
-   - This Linux machine has no `dotnet`, PowerShell, or NSIS, so it cannot produce the `.exe` locally.
+1. Windows POS installer is built, but not field-accepted on real POS hardware.
+   - GitHub Actions produced the `SalonOS-POS-Setup` artifact.
+   - This Linux machine still cannot produce the `.exe` locally because it has no `dotnet`, PowerShell, or NSIS.
    - Remaining native bridges after installer: printer/cash drawer/scanner integration.
 
 2. Attendance-to-payroll automation is usable as a first pass, but not final payroll compliance.
@@ -92,11 +94,18 @@ The Playwright local gate completed:
    - Business pages redirect to `/zh-CN/system-paused`.
    - Unlock only after Windows POS and payroll/attendance release gates are complete.
 
+6. Dependency security alerts remain open.
+   - GitHub Dependabot currently reports open npm alerts in root `pnpm-lock.yaml` and the legacy `workers/pnpm-lock.yaml`.
+   - Root `pnpm audit --audit-level moderate` reports 4 moderate dev/build-chain issues: `esbuild`, `vite`, `postcss`, and `fast-xml-parser`.
+   - `workers/pnpm-lock.yaml` is a legacy migration workspace, not mounted by the active Salon OS app, but it still triggers high `undici` alerts.
+   - A direct dependency upgrade attempt was blocked by repeated npm registry timeouts, so this is left as a tracked next-pass security cleanup instead of leaving a half-updated lockfile.
+
 ## Next Fix Plan
 
-1. Run the POS Windows Installer GitHub Actions workflow and attach/download the installer artifact.
+1. Field-test the POS installer on Windows hardware and validate startup, terminal registration, Wi-Fi/Bluetooth snapshot, and QR ticket issue.
 2. Add printer/cash drawer/scanner native bridges to `pos-shell`.
-3. Build payroll correction UI and payslip/bank export.
-4. Replace placeholder modules one by one with real APIs or hide them from nav.
-5. Rewrite/remove stale modular API tests.
-6. Run local real ops, then deploy, then production smoke after controlled unlock.
+3. Fix dependency security alerts: upgrade or remove legacy `workers`, upgrade Vitest/Vite build-chain, and pin patched `postcss`/`fast-xml-parser`.
+4. Build payroll correction UI and payslip/bank export.
+5. Replace placeholder modules one by one with real APIs or hide them from nav.
+6. Rewrite/remove stale modular API tests.
+7. Run local real ops, then deploy, then production smoke after controlled unlock.
