@@ -15,6 +15,7 @@ export type SessionUser = {
   loginName: string;
   storeIds: string[];
   entityIds: string[];
+  purpose?: "password-change";
 };
 
 const ALL_ROLES = [
@@ -66,12 +67,20 @@ function toWebRole(role: string | null | undefined): string {
 
 function sessionCookie(c: Ctx, token: string, maxAgeSeconds: number): string {
   const domain = c.env.AUTH_COOKIE_DOMAIN ? `; Domain=${c.env.AUTH_COOKIE_DOMAIN}` : "";
-  return `salon_os_session=${encodeURIComponent(token)}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${maxAgeSeconds}${domain}`;
+  const secure = shouldUseSecureCookie(c.env) ? "; Secure" : "";
+  return `salon_os_session=${encodeURIComponent(token)}; HttpOnly${secure}; SameSite=Lax; Path=/; Max-Age=${maxAgeSeconds}${domain}`;
 }
 
 function clearSessionCookie(c: Ctx): string {
   const domain = c.env.AUTH_COOKIE_DOMAIN ? `; Domain=${c.env.AUTH_COOKIE_DOMAIN}` : "";
-  return `salon_os_session=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0${domain}`;
+  const secure = shouldUseSecureCookie(c.env) ? "; Secure" : "";
+  return `salon_os_session=; HttpOnly${secure}; SameSite=Lax; Path=/; Max-Age=0${domain}`;
+}
+
+function shouldUseSecureCookie(env: Env): boolean {
+  if (env.AUTH_COOKIE_DOMAIN) return true;
+  if (env.APP_ENV === "production") return true;
+  return (env.PUBLIC_BASE_URL ?? "").startsWith("https://");
 }
 
 function jsonError(c: Ctx, status: number, error: string, detail?: Json) {
@@ -185,19 +194,6 @@ function readCookie(header: string | undefined, name: string): string | null {
 }
 
 async function resolveUser(c: Ctx): Promise<SessionUser | null> {
-  const headerId = c.req.header("x-user-id");
-  const headerRole = normalizeRole(c.req.header("x-user-role"));
-  if (headerId && headerRole) {
-    return {
-      id: headerId,
-      role: headerRole,
-      name: c.req.header("x-user-name") ?? "",
-      loginName: c.req.header("x-user-login-name") ?? "",
-      storeIds: splitCsv(c.req.header("x-user-store-ids") ?? c.req.header("x-user-store-id")),
-      entityIds: splitCsv(c.req.header("x-user-entity-ids"))
-    };
-  }
-
   const secret = c.env.JWT_SECRET;
   if (!secret) return null;
   const auth = c.req.header("authorization") ?? "";
@@ -213,32 +209,48 @@ async function resolveUser(c: Ctx): Promise<SessionUser | null> {
     name: payload.name,
     loginName: payload.login_name,
     storeIds: payload.storeId ? [payload.storeId] : [],
-    entityIds: payload.entityIds ?? []
+    entityIds: payload.entityIds ?? [],
+    purpose: payload.purpose
   };
-}
-
-function splitCsv(raw: string | undefined | null): string[] {
-  if (!raw) return [];
-  return raw
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
 }
 
 function can(user: SessionUser, roles: string[]): boolean {
   return user.role === "owner" || roles.includes(user.role);
 }
 
-async function guard(c: Ctx, roles: string[]): Promise<SessionUser | Response> {
+async function guard(
+  c: Ctx,
+  roles: string[],
+  options: { allowPasswordChangeSession?: boolean } = {}
+): Promise<SessionUser | Response> {
   const user = await resolveUser(c);
   if (!user) return jsonError(c, 401, "UNAUTHORIZED");
   c.set("user", user);
+  if (user.purpose === "password-change" && !options.allowPasswordChangeSession) {
+    return jsonError(c, 403, "PASSWORD_CHANGE_REQUIRED");
+  }
   if (!can(user, roles)) return jsonError(c, 403, "ROLE_FORBIDDEN");
   return user;
 }
 
 function storeAllowed(user: SessionUser, storeId: string | null): boolean {
   return user.role === "owner" || !storeId || user.storeIds.length === 0 || user.storeIds.includes(storeId);
+}
+
+const DATE_ONLY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function reportDateRange(c: Ctx): { from: string; to: string } | Response {
+  const from = c.req.query("from") ?? "";
+  const to = c.req.query("to") ?? "";
+  if (!DATE_ONLY_RE.test(from)) return jsonError(c, 400, "INVALID_FROM");
+  if (!DATE_ONLY_RE.test(to)) return jsonError(c, 400, "INVALID_TO");
+  if (from > to) return jsonError(c, 400, "FROM_AFTER_TO");
+  return { from, to };
+}
+
+function reportStoreId(c: Ctx, user: SessionUser): string | null {
+  const requested = c.req.query("store_id") ?? c.req.query("storeId") ?? null;
+  return requested ?? (user.role === "store_manager" ? user.storeIds[0] ?? null : null);
 }
 
 async function audit(
@@ -282,10 +294,318 @@ function percent(amountCents: number, bps: number): number {
   return Math.round((amountCents * bps) / 10000);
 }
 
+type AttendanceAnomalyInput = {
+  type: string;
+  severity: "low" | "medium" | "high";
+  scoreDelta: number;
+  details?: Record<string, unknown>;
+};
+
+type ClockTicketRow = {
+  id: string;
+  store_id: string;
+  pos_id: string;
+  expires_at: string;
+  consumed_at: string | null;
+};
+
+type PosTerminalRow = {
+  id: string;
+  store_id: string;
+  terminal_secret_hash: string;
+  trust_status: string;
+};
+
+type AttendancePayrollSummary = {
+  basicPayCents: number;
+  hourlyPayCents: number;
+  otPayCents: number;
+  deductionCents: number;
+  summary: Record<string, number | string>;
+};
+
+const ATTENDANCE_POLICY = {
+  lateGraceMinutes: 5,
+  earlyLeaveGraceMinutes: 5,
+  otGraceMinutes: 15,
+  lateDeductionCentsPerMinute: 100,
+  lateDeductionCapCents: 6000
+};
+
+function randomHex(bytes = 32): string {
+  const buf = new Uint8Array(bytes);
+  crypto.getRandomValues(buf);
+  return Array.from(buf)
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+async function sha256Hex(value: string): Promise<string> {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(buf))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+function numberValue(value: unknown): number | null {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string" && value.trim() !== "" && Number.isFinite(Number(value))) {
+    return Number(value);
+  }
+  return null;
+}
+
+function minutesBetween(start: string | null | undefined, end: string | null | undefined): number {
+  if (!start || !end) return 0;
+  const startMs = Date.parse(start);
+  const endMs = Date.parse(end);
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) return 0;
+  return Math.max(0, Math.round((endMs - startMs) / 60000));
+}
+
+function centsFromMinutes(minutes: number, hourlyRateCents: number, multiplierBps = 10000): number {
+  return Math.max(0, Math.round((minutes * hourlyRateCents * multiplierBps) / 60 / 10000));
+}
+
+function objectValue(body: Record<string, unknown>, key: string): Record<string, unknown> | null {
+  const value = body[key];
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    return value as Record<string, unknown>;
+  }
+  return null;
+}
+
+function clientIp(c: Ctx): string | null {
+  return c.req.header("cf-connecting-ip") ?? c.req.header("x-forwarded-for") ?? null;
+}
+
+function normalizeClockEventType(body: Record<string, unknown>): string {
+  const raw = (str(body, "event_type") ?? str(body, "type") ?? "clock_in").toLowerCase();
+  switch (raw) {
+    case "in":
+    case "clock-in":
+    case "clockin":
+      return "clock_in";
+    case "out":
+    case "clock-out":
+    case "clockout":
+      return "clock_out";
+    case "break-start":
+    case "breakstart":
+      return "break_start";
+    case "break-end":
+    case "breakend":
+      return "break_end";
+    default:
+      return raw;
+  }
+}
+
+function parseClockTicket(raw: string | null): string | null {
+  if (!raw) return null;
+  if (raw.startsWith("att_")) return raw;
+  try {
+    const parsed = new URL(raw);
+    return (
+      parsed.searchParams.get("ticket") ??
+      parsed.searchParams.get("qr_ticket") ??
+      parsed.searchParams.get("t")
+    );
+  } catch {
+    return null;
+  }
+}
+
+function ticketFromClockBody(body: Record<string, unknown>): string | null {
+  return parseClockTicket(str(body, "ticket") ?? str(body, "qr") ?? str(body, "qr_ticket"));
+}
+
+function terminalCode(input: string | null, fallback: string): string {
+  return (input ?? fallback)
+    .trim()
+    .replace(/[^a-zA-Z0-9._-]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 64) || fallback;
+}
+
+async function findPosTerminal(c: Ctx, id: string): Promise<PosTerminalRow | null> {
+  return first<PosTerminalRow>(
+    c,
+    "SELECT id, store_id, terminal_secret_hash, trust_status FROM pos_terminals WHERE id = ?",
+    id
+  );
+}
+
+async function verifyPosTerminalSecret(
+  terminal: PosTerminalRow,
+  terminalSecret: string | null
+): Promise<boolean> {
+  return Boolean(terminalSecret) && (await sha256Hex(terminalSecret as string)) === terminal.terminal_secret_hash;
+}
+
+function addClockAnomaly(
+  anomalies: AttendanceAnomalyInput[],
+  type: string,
+  severity: AttendanceAnomalyInput["severity"],
+  scoreDelta: number,
+  details?: Record<string, unknown>
+): void {
+  anomalies.push({ type, severity, scoreDelta, details });
+}
+
+async function scoreClockAttempt(
+  c: Ctx,
+  input: {
+    staffId: string;
+    deviceFingerprint: string | null;
+    deviceInfo: Record<string, unknown> | null;
+    gps: { lat: number | null; lng: number | null; accuracy: number | null };
+    ip: string | null;
+  }
+): Promise<{ confidence: number; anomalies: AttendanceAnomalyInput[] }> {
+  const anomalies: AttendanceAnomalyInput[] = [];
+
+  if (!input.deviceFingerprint) {
+    addClockAnomaly(anomalies, "missing_device_fingerprint", "high", -35);
+  } else {
+    const binding = await first<{ id: string; trust_status: string }>(
+      c,
+      "SELECT id, trust_status FROM staff_device_bindings WHERE staff_id = ? AND device_fingerprint = ?",
+      input.staffId,
+      input.deviceFingerprint
+    );
+    const now = nowIso();
+    if (!binding) {
+      await insertRow(c, "staff_device_bindings", {
+        id: newId("dev"),
+        staff_id: input.staffId,
+        device_fingerprint: input.deviceFingerprint,
+        trust_status: "pending",
+        browser_json: jsonText(input.deviceInfo),
+        first_seen_at: now,
+        last_seen_at: now,
+        created_at: now,
+        updated_at: now
+      });
+      addClockAnomaly(anomalies, "new_device", "medium", -20, {
+        device_fingerprint: input.deviceFingerprint
+      });
+    } else {
+      await patchRow(c, "staff_device_bindings", binding.id, {
+        browser_json: jsonText(input.deviceInfo),
+        last_seen_at: now
+      });
+      if (binding.trust_status === "blocked") {
+        addClockAnomaly(anomalies, "blocked_device", "high", -60, {
+          device_fingerprint: input.deviceFingerprint
+        });
+      }
+    }
+
+    const shared = await first<{ staff_id: string }>(
+      c,
+      `SELECT staff_id FROM staff_device_bindings
+       WHERE device_fingerprint = ? AND staff_id != ? LIMIT 1`,
+      input.deviceFingerprint,
+      input.staffId
+    );
+    if (shared) {
+      addClockAnomaly(anomalies, "device_seen_on_other_staff", "high", -40, {
+        other_staff_id: shared.staff_id
+      });
+    }
+  }
+
+  if (input.gps.lat === null || input.gps.lng === null) {
+    addClockAnomaly(anomalies, "missing_gps", "low", -10);
+  } else if (input.gps.accuracy !== null && input.gps.accuracy > 150) {
+    addClockAnomaly(anomalies, "low_gps_accuracy", "low", -5, {
+      accuracy_m: input.gps.accuracy
+    });
+  }
+
+  if (input.ip) {
+    const recentIps = await all<{ client_ip: string }>(
+      c,
+      `SELECT DISTINCT client_ip FROM attendance_logs
+       WHERE staff_id = ? AND client_ip IS NOT NULL
+       ORDER BY event_at DESC LIMIT 5`,
+      input.staffId
+    );
+    if (recentIps.length > 0 && !recentIps.some((row) => row.client_ip === input.ip)) {
+      addClockAnomaly(anomalies, "ip_changed", "low", -10);
+    }
+  }
+
+  const score = Math.max(0, Math.min(100, 100 + anomalies.reduce((sum, a) => sum + a.scoreDelta, 0)));
+  return { confidence: score, anomalies };
+}
+
+async function insertAttendanceAnomalies(
+  c: Ctx,
+  input: {
+    attendanceLogId: string;
+    staffId: string;
+    storeId: string;
+    anomalies: AttendanceAnomalyInput[];
+  }
+): Promise<void> {
+  for (const anomaly of input.anomalies) {
+    await insertRow(c, "attendance_anomalies", {
+      id: newId("attanom"),
+      attendance_log_id: input.attendanceLogId,
+      staff_id: input.staffId,
+      store_id: input.storeId,
+      anomaly_type: anomaly.type,
+      severity: anomaly.severity,
+      score_delta: anomaly.scoreDelta,
+      details_json: jsonText(anomaly.details ?? {}),
+      created_at: nowIso()
+    });
+  }
+}
+
 function gstCents(netCents: number, gstMode: string | null, gstRateBps: number): number {
   if (gstMode === "exempt" || gstRateBps <= 0) return 0;
   if (gstMode === "exclusive") return percent(netCents, gstRateBps);
   return netCents - Math.round((netCents * 10000) / (10000 + gstRateBps));
+}
+
+function wireOrderStatus(status: string | null | undefined): string {
+  if (status === "voided") return "void";
+  if (status === "refunded") return "refunded";
+  return "posted";
+}
+
+function wireOrderKind(itemTypes: string | null | undefined, status: string | null | undefined): string {
+  if (status === "refunded") return "refund";
+  const types = new Set((itemTypes ?? "").split(",").filter(Boolean));
+  if (types.has("card_topup")) return "topup";
+  if (types.has("card_sale")) return "open_card";
+  if (types.has("package")) return "package_sale";
+  return "consume";
+}
+
+function wireOrderListRow(row: Row): Row {
+  const kind = wireOrderKind(row.item_types as string | null, row.status as string | null);
+  const status = wireOrderStatus(row.status as string | null);
+  return {
+    id: (row.id ?? null) as RowValue,
+    legacy_id: (row.legacy_id ?? null) as RowValue,
+    order_number: (row.order_no ?? null) as RowValue,
+    business_date: (row.business_date ?? null) as RowValue,
+    transaction_at: (row.closed_at ?? row.opened_at ?? row.created_at) as RowValue,
+    customer_id: (row.customer_id ?? null) as RowValue,
+    customer_name: (row.customer_name ?? null) as RowValue,
+    store_id: (row.store_id ?? null) as RowValue,
+    kind,
+    status,
+    gross_cents: String(Number(row.subtotal_cents ?? 0)),
+    discount_cents: String(Number(row.item_discount_cents ?? 0) + Number(row.order_discount_cents ?? 0)),
+    gst_cents: String(Number(row.gst_cents ?? 0)),
+    net_cents: String(Number(row.total_cents ?? 0)),
+    is_refund: kind === "refund" ? 1 : 0
+  };
 }
 
 async function currentGstRate(c: Ctx): Promise<number> {
@@ -434,6 +754,7 @@ function registerAuth(app: App): void {
       .filter((row) => row.scope_type === "entity" && row.scope_id)
       .map((row) => row.scope_id as string);
     const iat = Math.floor(Date.now() / 1000);
+    const mustChangePassword = !user.password_changed_at;
     const payload: JwtPayload = {
       sub: user.id,
       role: webRole,
@@ -441,8 +762,9 @@ function registerAuth(app: App): void {
       login_name: user.login_name,
       storeId: storeAccess[0]?.store_id ?? null,
       entityIds,
+      purpose: mustChangePassword ? "password-change" : undefined,
       iat,
-      exp: iat + 60 * 60 * 12
+      exp: iat + (mustChangePassword ? 5 * 60 : 60 * 60 * 12)
     };
     const secret = c.env.JWT_SECRET;
     if (!secret) return jsonError(c, 500, "JWT_SECRET_MISSING");
@@ -452,14 +774,15 @@ function registerAuth(app: App): void {
     )
       .bind(nowIso(), nowIso(), user.id)
       .run();
-    c.header("set-cookie", sessionCookie(c, token, 60 * 60 * 12));
+    c.header("set-cookie", sessionCookie(c, token, mustChangePassword ? 5 * 60 : 60 * 60 * 12));
     c.set("user", {
       id: user.id,
       role,
       name: user.display_name,
       loginName: user.login_name,
       storeIds: storeAccess.map((row) => row.store_id),
-      entityIds
+      entityIds,
+      purpose: payload.purpose
     });
     await audit(c, {
       action: "auth.login_success",
@@ -480,8 +803,8 @@ function registerAuth(app: App): void {
         entityIds
       },
       store_access: storeAccess,
-      must_change_password: !user.password_changed_at,
-      mustChangePassword: !user.password_changed_at
+      must_change_password: mustChangePassword,
+      mustChangePassword
     });
   };
 
@@ -489,7 +812,7 @@ function registerAuth(app: App): void {
   app.post("/auth/login", handleLogin);
 
   const handleMe = async (c: Ctx) => {
-    const user = await guard(c, ALL_ROLES);
+    const user = await guard(c, ALL_ROLES, { allowPasswordChangeSession: true });
     if (user instanceof Response) return user;
     return c.json({
       ok: true,
@@ -508,16 +831,21 @@ function registerAuth(app: App): void {
   app.get("/auth/me", handleMe);
 
   const handleChangePassword = async (c: Ctx) => {
-    const user = await guard(c, ALL_ROLES);
+    const user = await guard(c, ALL_ROLES, { allowPasswordChangeSession: true });
     if (user instanceof Response) return user;
     const body = await readBody(c);
     const current = str(body, "current_password") ?? str(body, "currentPassword");
     const next = str(body, "new_password") ?? str(body, "newPassword");
     const confirm = str(body, "confirm_password") ?? str(body, "confirmPassword") ?? next;
     if (!current || !next || next !== confirm) return jsonError(c, 422, "PASSWORD_CONFIRMATION_FAILED");
+    if (next.length < 6) return jsonError(c, 422, "TOO_SHORT");
+    if (next === "000000") return jsonError(c, 422, "NEW_IS_INITIAL");
     const row = await first<{ password_hash: string }>(c, "SELECT password_hash FROM users WHERE id = ?", user.id);
     if (!row || !(await verifyPassword(current, row.password_hash))) {
       return jsonError(c, 403, "CURRENT_PASSWORD_INVALID");
+    }
+    if (await verifyPassword(next, row.password_hash)) {
+      return jsonError(c, 422, "SAME_AS_CURRENT");
     }
     const passwordHash = await hashPassword(next);
     await patchRow(c, "users", user.id, {
@@ -644,7 +972,7 @@ function registerDashboard(app: App): void {
     const user = await guard(c, ALL_ROLES);
     if (user instanceof Response) return user;
     const date = c.req.query("date") ?? new Date().toISOString().slice(0, 10);
-    const storeId = c.req.query("store_id") ?? user.storeIds[0] ?? null;
+    const storeId = c.req.query("store_id") ?? c.req.query("storeId") ?? user.storeIds[0] ?? null;
     if (!storeAllowed(user, storeId)) return jsonError(c, 403, "SCOPE_MISMATCH");
     const storeWhere = storeId ? "store_id = ?" : "1 = 1";
     const values = storeId ? [storeId] : [];
@@ -855,18 +1183,60 @@ function registerOrders(app: App): void {
   app.get("/api/orders", async (c) => {
     const user = await guard(c, ["owner", "area_manager", "store_manager", "cashier", "accountant"]);
     if (user instanceof Response) return user;
-    const storeId = c.req.query("store_id") ?? user.storeIds[0] ?? null;
+    const storeId = c.req.query("store_id") ?? c.req.query("storeId") ?? user.storeIds[0] ?? null;
     if (!storeAllowed(user, storeId)) return jsonError(c, 403, "SCOPE_MISMATCH");
+    const q = (c.req.query("q") ?? "").trim().toLowerCase();
+    const from = c.req.query("from") ?? null;
+    const to = c.req.query("to") ?? null;
+    const kind = c.req.query("kind") ?? null;
+    const status = c.req.query("status") ?? null;
+    const page = Math.max(1, Number.parseInt(c.req.query("page") ?? "1", 10) || 1);
+    const limit = Math.min(100, Math.max(1, Number.parseInt(c.req.query("limit") ?? "20", 10) || 20));
+    const filters: string[] = ["(? IS NULL OR o.store_id = ?)"];
+    const values: unknown[] = [storeId, storeId];
+    if (from) {
+      filters.push("o.business_date >= ?");
+      values.push(from);
+    }
+    if (to) {
+      filters.push("o.business_date <= ?");
+      values.push(to);
+    }
+    if (q) {
+      filters.push("(lower(o.order_no) LIKE ? OR lower(COALESCE(o.legacy_id, '')) LIKE ? OR lower(COALESCE(c.display_name, '')) LIKE ?)");
+      values.push(`%${q}%`, `%${q}%`, `%${q}%`);
+    }
+    if (status === "void") {
+      filters.push("o.status = 'voided'");
+    } else if (status === "refunded") {
+      filters.push("o.status = 'refunded'");
+    } else if (status === "posted") {
+      filters.push("o.status NOT IN ('voided', 'refunded')");
+    }
     const rows = await all<Row>(
       c,
-      `SELECT o.*, c.display_name AS customer_name
-       FROM orders o LEFT JOIN customers c ON c.id = o.customer_id
-       WHERE (? IS NULL OR o.store_id = ?)
-       ORDER BY o.business_date DESC, o.opened_at DESC LIMIT 500`,
-      storeId,
-      storeId
+      `SELECT o.*, c.display_name AS customer_name, GROUP_CONCAT(DISTINCT oi.item_type) AS item_types
+       FROM orders o
+       LEFT JOIN customers c ON c.id = o.customer_id
+       LEFT JOIN order_items oi ON oi.order_id = o.id
+       WHERE ${filters.join(" AND ")}
+       GROUP BY o.id
+       ORDER BY o.business_date DESC, o.opened_at DESC LIMIT 1000`,
+      ...values
     );
-    return c.json({ ok: true, orders: rows });
+    const itemsAll = rows
+      .map(wireOrderListRow)
+      .filter((row) => (kind ? row.kind === kind : true));
+    const offset = (page - 1) * limit;
+    const items = itemsAll.slice(offset, offset + limit);
+    return c.json({
+      ok: true,
+      orders: rows,
+      total: itemsAll.length,
+      page,
+      limit,
+      items
+    });
   });
 
   app.post("/api/orders", async (c) => {
@@ -950,11 +1320,83 @@ function registerOrders(app: App): void {
     if (!order) return jsonError(c, 404, "NOT_FOUND");
     if (!storeAllowed(user, order.store_id as string)) return jsonError(c, 403, "SCOPE_MISMATCH");
     const orderId = order.id as string;
+    const rawItems = await all<Row>(c, "SELECT * FROM order_items WHERE order_id = ? ORDER BY line_no", orderId);
+    const rawPayments = await all<Row>(
+      c,
+      `SELECT p.*, pm.name AS payment_method_name
+       FROM payments p
+       LEFT JOIN payment_methods pm ON pm.id = p.payment_method_id
+       WHERE p.order_id = ? ORDER BY p.paid_at`,
+      orderId
+    );
+    const store = await first<Row>(c, "SELECT display_name FROM stores WHERE id = ?", order.store_id);
+    const customer = order.customer_id
+      ? await first<Row>(c, "SELECT display_name FROM customers WHERE id = ?", order.customer_id)
+      : null;
+    const itemTypes = rawItems.map((item) => String(item.item_type ?? "")).filter(Boolean).join(",");
+    const kind = wireOrderKind(itemTypes, order.status as string | null);
+    const detail = {
+      id: order.id as string,
+      order_sn: order.order_no as string,
+      legacy_id: order.legacy_id,
+      manual_no: order.order_no,
+      kind,
+      status: wireOrderStatus(order.status as string | null),
+      is_refund: kind === "refund" ? 1 : 0,
+      transaction_at: (order.closed_at ?? order.opened_at ?? order.created_at) as string,
+      business_date: order.business_date as string,
+      store_id: order.store_id as string,
+      store_name: (store?.display_name ?? null) as string | null,
+      entity_id: order.entity_id as string,
+      customer_id: order.customer_id as string | null,
+      customer_name: (customer?.display_name ?? null) as string | null,
+      cashier_id: order.created_by as string | null,
+      cashier_name: null,
+      operator_id: null,
+      operator_name: null,
+      legacy_operator_name: null,
+      gross_cents: String(Number(order.subtotal_cents ?? 0)),
+      discount_cents: String(Number(order.item_discount_cents ?? 0) + Number(order.order_discount_cents ?? 0)),
+      gst_cents: String(Number(order.gst_cents ?? 0)),
+      net_cents: String(Number(order.total_cents ?? 0)),
+      paid_balance_used_cents: "0",
+      gift_balance_used_cents: "0",
+      remarks: null,
+      source: "lean",
+      refund_of_order_sn: null,
+      refund_of_order_id: null,
+      has_active_refund: false,
+      refund_sn: null,
+      items: rawItems.map((item) => ({
+        id: item.id as string,
+        product_id: (item.product_id ?? item.service_id ?? item.card_type_id ?? null) as string | null,
+        name: item.description_snapshot as string,
+        kind: item.item_type as string,
+        quantity: Number(item.quantity ?? 0),
+        unit_price_cents: String(Number(item.unit_price_cents ?? 0)),
+        discount_cents: String(Number(item.discount_cents ?? 0)),
+        line_total_cents: String(Number(item.net_cents ?? 0)),
+        commission_cents: "0",
+        assigned_stylist_id: item.staff_id as string | null,
+        assigned_stylist_name: null,
+        remarks: null
+      })),
+      payments: rawPayments.map((payment) => ({
+        id: payment.id as string,
+        method_id: payment.payment_method_id as string | null,
+        method_label: payment.payment_method_name as string | null,
+        amount_cents: String(Number(payment.amount_cents ?? 0)),
+        card_balance_type: null,
+        reference_no: payment.reference_no as string | null,
+        posted_at: payment.paid_at as string
+      }))
+    };
     return c.json({
+      ...detail,
       ok: true,
       order,
-      items: await all<Row>(c, "SELECT * FROM order_items WHERE order_id = ? ORDER BY line_no", orderId),
-      payments: await all<Row>(c, "SELECT * FROM payments WHERE order_id = ? ORDER BY paid_at", orderId),
+      raw_items: rawItems,
+      raw_payments: rawPayments,
       card_transactions: await all<Row>(c, "SELECT * FROM card_transactions WHERE order_id = ? ORDER BY created_at", orderId),
       commission_entries: await all<Row>(c, "SELECT * FROM commission_entries WHERE order_id = ? ORDER BY created_at", orderId),
       audit: await all<Row>(c, "SELECT * FROM audit_logs WHERE subject_type = 'order' AND subject_id = ? ORDER BY occurred_at DESC LIMIT 50", orderId)
@@ -1147,19 +1589,83 @@ function registerCustomers(app: App): void {
     return c.json({ ok: true, customers: rows });
   });
 
+  app.get("/api/members", async (c) => {
+    const user = await guard(c, ["owner", "area_manager", "store_manager", "cashier"]);
+    if (user instanceof Response) return user;
+    const storeId = c.req.query("storeId") ?? c.req.query("store_id") ?? (user.role === "store_manager" ? user.storeIds[0] ?? null : null);
+    if (!storeAllowed(user, storeId)) return jsonError(c, 403, "SCOPE_MISMATCH");
+    const q = (c.req.query("q") ?? "").trim().toLowerCase();
+    const page = Math.max(1, Number.parseInt(c.req.query("page") ?? "1", 10) || 1);
+    const limit = Math.min(100, Math.max(1, Number.parseInt(c.req.query("limit") ?? "20", 10) || 20));
+    const filters: string[] = ["c.status = 'active'"];
+    const values: unknown[] = [];
+    if (storeId) {
+      filters.push("c.home_store_id = ?");
+      values.push(storeId);
+    }
+    if (q) {
+      filters.push("(lower(c.display_name) LIKE ? OR lower(COALESCE(c.phone_e164, '')) LIKE ? OR lower(c.id) LIKE ?)");
+      values.push(`%${q}%`, `%${q}%`, `%${q}%`);
+    }
+    const where = filters.join(" AND ");
+    const total = await first<{ total: number }>(
+      c,
+      `SELECT COUNT(*) AS total FROM customers c WHERE ${where}`,
+      ...values
+    );
+    const rows = await all<Row>(
+      c,
+      `SELECT c.id,
+              c.display_name AS name,
+              c.phone_e164 AS phone,
+              NULL AS nric_masked,
+              NULL AS tier,
+              c.created_at AS join_date,
+              MAX(o.business_date) AS last_visit_date,
+              COALESCE(SUM(CASE WHEN o.status NOT IN ('voided', 'refunded') THEN o.total_cents ELSE 0 END), 0) AS total_spent_cents
+       FROM customers c
+       LEFT JOIN orders o ON o.customer_id = c.id
+       WHERE ${where}
+       GROUP BY c.id
+       ORDER BY c.updated_at DESC
+       LIMIT ? OFFSET ?`,
+      ...values,
+      limit,
+      (page - 1) * limit
+    );
+    return c.json({
+      total: Number(total?.total ?? 0),
+      page,
+      limit,
+      items: rows.map((row) => ({
+        id: row.id,
+        name: row.name,
+        phone: row.phone,
+        nric_masked: row.nric_masked,
+        tier: row.tier,
+        join_date: row.join_date,
+        last_visit_date: row.last_visit_date,
+        total_spent_cents: String(Number(row.total_spent_cents ?? 0))
+      }))
+    });
+  });
+
   app.post("/api/customers", async (c) => {
     const user = await guard(c, ["owner", "area_manager", "store_manager", "cashier"]);
     if (user instanceof Response) return user;
     const body = await readBody(c);
+    const homeStoreId = str(body, "home_store_id") ?? user.storeIds[0] ?? null;
+    if (!storeAllowed(user, homeStoreId)) return jsonError(c, 403, "SCOPE_MISMATCH");
     const id = newId("cust");
     const row = await insertRow(c, "customers", {
       id,
       display_name: strDefault(body, "display_name", "Walk-in customer"),
       phone_e164: str(body, "phone_e164"),
       email: str(body, "email"),
+      gender: str(body, "gender"),
       birthday: str(body, "birthday"),
       preferred_language: str(body, "preferred_language"),
-      home_store_id: str(body, "home_store_id") ?? user.storeIds[0] ?? null,
+      home_store_id: homeStoreId,
       source: strDefault(body, "source", "manual"),
       marketing_consent: bool01(body, "marketing_consent"),
       notes: str(body, "notes"),
@@ -1168,6 +1674,67 @@ function registerCustomers(app: App): void {
     });
     await audit(c, { action: "customer.create", subjectType: "customer", subjectId: id, storeId: row.home_store_id as string | null, newJson: row });
     return c.json({ ok: true, customer: row }, 201);
+  });
+
+  app.get("/api/members/:id", async (c) => {
+    const user = await guard(c, ["owner", "area_manager", "store_manager", "cashier"]);
+    if (user instanceof Response) return user;
+    const id = c.req.param("id");
+    const customer = await first<Row>(
+      c,
+      `SELECT c.*, st.display_name AS store_name
+       FROM customers c
+       LEFT JOIN stores st ON st.id = c.home_store_id
+       WHERE c.id = ?`,
+      id
+    );
+    if (!customer) return jsonError(c, 404, "NOT_FOUND");
+    if (!storeAllowed(user, customer.home_store_id as string | null)) return jsonError(c, 403, "SCOPE_MISMATCH");
+    const metrics = await first<Row>(
+      c,
+      `SELECT COALESCE(SUM(CASE WHEN status NOT IN ('voided', 'refunded') THEN total_cents ELSE 0 END), 0) AS total_spent_cents,
+              COUNT(CASE WHEN status NOT IN ('voided', 'refunded') THEN 1 END) AS order_count,
+              MAX(business_date) AS last_visit_date
+       FROM orders
+       WHERE customer_id = ?`,
+      id
+    );
+    const cards = await all<Row>(
+      c,
+      `SELECT mc.*, mct.name AS card_type_name
+       FROM member_cards mc
+       LEFT JOIN member_card_types mct ON mct.id = mc.card_type_id
+       WHERE mc.customer_id = ?
+       ORDER BY mc.opened_at DESC`,
+      id
+    );
+    return c.json({
+      ok: true,
+      customer,
+      metrics: {
+        total_spent_cents: String(Number(metrics?.total_spent_cents ?? 0)),
+        order_count: Number(metrics?.order_count ?? 0),
+        last_visit_date: metrics?.last_visit_date ?? null,
+        card_balance_cents: cards.reduce((sum, card) => sum + Number(card.balance_cents ?? 0), 0),
+        bonus_balance_cents: cards.reduce((sum, card) => sum + Number(card.bonus_balance_cents ?? 0), 0)
+      },
+      cards,
+      card_transactions: await all<Row>(
+        c,
+        "SELECT * FROM card_transactions WHERE customer_id = ? ORDER BY created_at DESC LIMIT 100",
+        id
+      ),
+      orders: await all<Row>(
+        c,
+        "SELECT * FROM orders WHERE customer_id = ? ORDER BY business_date DESC, created_at DESC LIMIT 100",
+        id
+      ),
+      notes: await all<Row>(
+        c,
+        "SELECT * FROM customer_notes WHERE customer_id = ? ORDER BY created_at DESC LIMIT 100",
+        id
+      )
+    });
   });
 
   app.get("/api/customers/:id", async (c) => {
@@ -1239,6 +1806,276 @@ function registerStaffAttendance(app: App): void {
        ORDER BY s.status, s.preferred_name LIMIT 500`
     );
     return c.json({ ok: true, staff: rows });
+  });
+
+  app.get("/api/pos/staff", async (c) => {
+    const user = await guard(c, ["owner", "area_manager", "store_manager", "cashier", "staff"]);
+    if (user instanceof Response) return user;
+    const storeId = c.req.query("store_id") ?? user.storeIds[0] ?? null;
+    if (!storeAllowed(user, storeId)) return jsonError(c, 403, "SCOPE_MISMATCH");
+    const rows = await all<Row>(
+      c,
+      `SELECT id, preferred_name, primary_store_id, status
+       FROM staff
+       WHERE status = 'active' AND (? IS NULL OR primary_store_id = ?)
+       ORDER BY preferred_name LIMIT 300`,
+      storeId,
+      storeId
+    );
+    return c.json({ ok: true, staff: rows });
+  });
+
+  app.post("/api/pos/terminals/register", async (c) => {
+    const user = await guard(c, ["owner", "area_manager", "store_manager", "cashier"]);
+    if (user instanceof Response) return user;
+    const body = await readBody(c);
+    const storeId = str(body, "store_id") ?? user.storeIds[0] ?? null;
+    if (!storeId) return jsonError(c, 422, "STORE_REQUIRED");
+    if (!storeAllowed(user, storeId)) return jsonError(c, 403, "SCOPE_MISMATCH");
+
+    const nativeFingerprint =
+      str(body, "native_device_fingerprint") ?? str(body, "device_fingerprint");
+    if (!nativeFingerprint) return jsonError(c, 422, "DEVICE_FINGERPRINT_REQUIRED");
+    const fingerprintHash = await sha256Hex(nativeFingerprint);
+    const snapshot = objectValue(body, "native_snapshot") ?? objectValue(body, "snapshot") ?? {};
+    const code = terminalCode(
+      str(body, "terminal_code"),
+      terminalCode(String(snapshot.hostname ?? "pos-terminal"), "pos-terminal")
+    );
+    const hasStoredSecret = body.has_terminal_secret === true || body.hasTerminalSecret === true;
+    const existing = await first<Row>(
+      c,
+      `SELECT * FROM pos_terminals
+       WHERE store_id = ? AND (native_device_fingerprint_hash = ? OR terminal_code = ?)
+       ORDER BY created_at DESC LIMIT 1`,
+      storeId,
+      fingerprintHash,
+      code
+    );
+    const terminalSecret = !existing || !hasStoredSecret ? `possec_${randomHex(32)}` : null;
+    const now = nowIso();
+    if (existing) {
+      if (existing.trust_status === "blocked") return jsonError(c, 403, "POS_TERMINAL_BLOCKED");
+      await patchRow(c, "pos_terminals", existing.id as string, {
+        terminal_code: code,
+        display_name: str(body, "display_name") ?? existing.display_name,
+        ...(terminalSecret ? { terminal_secret_hash: await sha256Hex(terminalSecret) } : {}),
+        native_device_fingerprint_hash: fingerprintHash,
+        app_version: str(body, "app_version") ?? String(snapshot.appVersion ?? existing.app_version ?? ""),
+        os_name: str(body, "os_name") ?? String(snapshot.platform ?? existing.os_name ?? ""),
+        os_version: str(body, "os_version") ?? String(snapshot.release ?? existing.os_version ?? ""),
+        hostname: str(body, "hostname") ?? String(snapshot.hostname ?? existing.hostname ?? ""),
+        capabilities_json: jsonText(objectValue(body, "capabilities") ?? snapshot.capabilities ?? {}),
+        trust_status: existing.trust_status === "retired" ? "active" : existing.trust_status,
+        registered_by_user_id: existing.registered_by_user_id ?? user.id,
+        last_heartbeat_at: now,
+        last_public_ip: clientIp(c),
+        last_native_snapshot_json: jsonText(snapshot)
+      });
+      const updated = await first<Row>(c, "SELECT * FROM pos_terminals WHERE id = ?", existing.id as string);
+      await audit(c, {
+        action: "pos.terminal.register",
+        subjectType: "pos_terminal",
+        subjectId: existing.id as string,
+        storeId,
+        oldJson: existing,
+        newJson: updated
+      });
+      return c.json({
+        ok: true,
+        terminal: updated,
+        terminal_secret: terminalSecret,
+        rotated_secret: Boolean(terminalSecret)
+      });
+    }
+
+    const id = newId("posterm");
+    const row = await insertRow(c, "pos_terminals", {
+      id,
+      store_id: storeId,
+      terminal_code: code,
+      display_name: str(body, "display_name") ?? code,
+      terminal_secret_hash: await sha256Hex(terminalSecret as string),
+      native_device_fingerprint_hash: fingerprintHash,
+      app_version: str(body, "app_version") ?? String(snapshot.appVersion ?? ""),
+      os_name: str(body, "os_name") ?? String(snapshot.platform ?? ""),
+      os_version: str(body, "os_version") ?? String(snapshot.release ?? ""),
+      hostname: str(body, "hostname") ?? String(snapshot.hostname ?? ""),
+      capabilities_json: jsonText(objectValue(body, "capabilities") ?? snapshot.capabilities ?? {}),
+      trust_status: "active",
+      registered_by_user_id: user.id,
+      last_heartbeat_at: now,
+      last_public_ip: clientIp(c),
+      last_native_snapshot_json: jsonText(snapshot),
+      created_at: now,
+      updated_at: now
+    });
+    await audit(c, {
+      action: "pos.terminal.register",
+      subjectType: "pos_terminal",
+      subjectId: id,
+      storeId,
+      newJson: row
+    });
+    return c.json({ ok: true, terminal: row, terminal_secret: terminalSecret, rotated_secret: true }, 201);
+  });
+
+  app.post("/api/pos/terminals/heartbeat", async (c) => {
+    const user = await guard(c, ["owner", "area_manager", "store_manager", "cashier"]);
+    if (user instanceof Response) return user;
+    const body = await readBody(c);
+    const terminalId = str(body, "terminal_id") ?? str(body, "pos_id");
+    const terminalSecret = str(body, "terminal_secret");
+    if (!terminalId || !terminalSecret) return jsonError(c, 422, "TERMINAL_SECRET_REQUIRED");
+    const terminal = await findPosTerminal(c, terminalId);
+    if (!terminal) return jsonError(c, 404, "POS_TERMINAL_NOT_FOUND");
+    if (!storeAllowed(user, terminal.store_id)) return jsonError(c, 403, "SCOPE_MISMATCH");
+    if (terminal.trust_status !== "active") return jsonError(c, 403, "POS_TERMINAL_INACTIVE");
+    if (!(await verifyPosTerminalSecret(terminal, terminalSecret))) {
+      return jsonError(c, 403, "POS_TERMINAL_SECRET_INVALID");
+    }
+    const snapshot = objectValue(body, "native_snapshot") ?? objectValue(body, "snapshot") ?? {};
+    await patchRow(c, "pos_terminals", terminal.id, {
+      last_heartbeat_at: nowIso(),
+      last_public_ip: clientIp(c),
+      last_native_snapshot_json: jsonText(snapshot),
+      app_version: str(body, "app_version") ?? String(snapshot.appVersion ?? ""),
+      os_name: str(body, "os_name") ?? String(snapshot.platform ?? ""),
+      os_version: str(body, "os_version") ?? String(snapshot.release ?? ""),
+      hostname: str(body, "hostname") ?? String(snapshot.hostname ?? "")
+    });
+    return c.json({
+      ok: true,
+      terminal: await first<Row>(c, "SELECT * FROM pos_terminals WHERE id = ?", terminal.id)
+    });
+  });
+
+  app.get("/api/employees", async (c) => {
+    const user = await guard(c, ["owner", "area_manager", "store_manager", "payroll_admin", "accountant"]);
+    if (user instanceof Response) return user;
+    const storeId = c.req.query("storeId") ?? c.req.query("store_id") ?? (user.role === "store_manager" ? user.storeIds[0] ?? null : null);
+    if (!storeAllowed(user, storeId)) return jsonError(c, 403, "SCOPE_MISMATCH");
+    const q = (c.req.query("q") ?? "").trim().toLowerCase();
+    const page = Math.max(1, Number.parseInt(c.req.query("page") ?? "1", 10) || 1);
+    const limit = Math.min(100, Math.max(1, Number.parseInt(c.req.query("limit") ?? "20", 10) || 20));
+    const rawStatus = c.req.query("status") ?? null;
+    if (rawStatus === "ghost") {
+      return c.json({ total: 0, page, limit, items: [] });
+    }
+    const status =
+      rawStatus === "resigned"
+        ? "left"
+        : rawStatus && rawStatus !== "all"
+          ? rawStatus
+          : null;
+    const needsReview = c.req.query("needsReview") ?? null;
+    if (needsReview === "1" || needsReview === "true") {
+      return c.json({ total: 0, page, limit, items: [] });
+    }
+    const filters: string[] = ["1 = 1"];
+    const values: unknown[] = [];
+    if (storeId) {
+      filters.push("s.primary_store_id = ?");
+      values.push(storeId);
+    }
+    if (status) {
+      filters.push("s.status = ?");
+      values.push(status);
+    }
+    if (q) {
+      filters.push("(lower(s.preferred_name) LIKE ? OR lower(s.staff_no) LIKE ? OR lower(COALESCE(s.phone_e164, '')) LIKE ?)");
+      values.push(`%${q}%`, `%${q}%`, `%${q}%`);
+    }
+    const where = filters.join(" AND ");
+    const total = await first<{ total: number }>(
+      c,
+      `SELECT COUNT(*) AS total FROM staff s WHERE ${where}`,
+      ...values
+    );
+    const rows = await all<Row>(
+      c,
+      `SELECT s.id,
+              s.staff_no AS code,
+              s.preferred_name AS name,
+              s.phone_e164 AS phone,
+              s.primary_store_id AS store_id,
+              st.display_name AS store_name,
+              NULL AS title,
+              s.status,
+              s.joined_at AS hire_date,
+              0 AS needs_review,
+              'master' AS source
+       FROM staff s
+       LEFT JOIN stores st ON st.id = s.primary_store_id
+       WHERE ${where}
+       ORDER BY s.status, s.preferred_name
+       LIMIT ? OFFSET ?`,
+      ...values,
+      limit,
+      (page - 1) * limit
+    );
+    return c.json({
+      total: Number(total?.total ?? 0),
+      page,
+      limit,
+      items: rows.map((row) => ({
+        id: row.id,
+        code: row.code,
+        name: row.name,
+        phone: row.phone,
+        store_id: row.store_id,
+        title: row.title,
+        status: row.status === "left" ? "resigned" : row.status,
+        hire_date: row.hire_date,
+        needs_review: 0,
+        source: row.source
+      }))
+    });
+  });
+
+  app.get("/api/employees/:id", async (c) => {
+    const user = await guard(c, ["owner", "area_manager", "store_manager", "payroll_admin", "accountant", "staff"]);
+    if (user instanceof Response) return user;
+    const id = c.req.param("id");
+    const row = await first<Row>(
+      c,
+      `SELECT s.id,
+              s.staff_no AS code,
+              s.preferred_name AS name,
+              s.phone_e164 AS phone,
+              s.primary_store_id AS store_id,
+              st.display_name AS store_name,
+              NULL AS title,
+              s.status,
+              s.joined_at AS hire_date,
+              s.left_at AS termination_date,
+              s.nationality,
+              wp.pass_type AS work_pass,
+              et.basic_salary_cents AS monthly_base_cents,
+              0 AS commission_bp,
+              wp.fixed_monthly_salary_cents AS levy_cents_monthly,
+              0 AS needs_review,
+              'master' AS source,
+              CASE WHEN u.id IS NULL THEN 0 ELSE 1 END AS has_login,
+              s.primary_store_id AS effective_store_id
+       FROM staff s
+       LEFT JOIN stores st ON st.id = s.primary_store_id
+       LEFT JOIN staff_work_passes wp ON wp.staff_id = s.id AND wp.mom_status = 'active'
+       LEFT JOIN staff_employment_terms et ON et.staff_id = s.id
+         AND et.effective_from <= date('now')
+         AND (et.effective_to IS NULL OR et.effective_to >= date('now'))
+       LEFT JOIN users u ON u.staff_id = s.id AND u.status = 'active'
+       WHERE s.id = ?
+       ORDER BY et.effective_from DESC, wp.issued_at DESC
+       LIMIT 1`,
+      id
+    );
+    if (!row) return jsonError(c, 404, "NOT_FOUND");
+    if (!storeAllowed(user, row.store_id as string | null)) return jsonError(c, 403, "SCOPE_MISMATCH");
+    return c.json({
+      ...row,
+      status: row.status === "left" ? "resigned" : row.status
+    });
   });
 
   app.post("/api/staff", async (c) => {
@@ -1376,32 +2213,229 @@ function registerStaffAttendance(app: App): void {
     return c.json({ ok: true, attendance_days: rows });
   });
 
+  app.post("/api/attendance/qr-ticket", async (c) => {
+    const user = await guard(c, ["owner", "area_manager", "store_manager", "cashier"]);
+    if (user instanceof Response) return user;
+    const body = await readBody(c);
+    const storeId = str(body, "store_id") ?? user.storeIds[0] ?? null;
+    if (!storeId) return jsonError(c, 422, "STORE_REQUIRED");
+    if (!storeAllowed(user, storeId)) return jsonError(c, 403, "SCOPE_MISMATCH");
+
+    const requestedPosId = strDefault(body, "pos_id", "pos_web");
+    const requestedTerminalId =
+      str(body, "terminal_id") ?? (requestedPosId.startsWith("posterm_") ? requestedPosId : null);
+    let posId = requestedPosId;
+    if (requestedTerminalId) {
+      const terminal = await findPosTerminal(c, requestedTerminalId);
+      if (!terminal) return jsonError(c, 404, "POS_TERMINAL_NOT_FOUND");
+      if (terminal.store_id !== storeId) return jsonError(c, 403, "POS_TERMINAL_STORE_MISMATCH");
+      if (terminal.trust_status !== "active") return jsonError(c, 403, "POS_TERMINAL_INACTIVE");
+      if (!(await verifyPosTerminalSecret(terminal, str(body, "terminal_secret")))) {
+        return jsonError(c, 403, "POS_TERMINAL_SECRET_INVALID");
+      }
+      posId = terminal.id;
+      await patchRow(c, "pos_terminals", terminal.id, {
+        last_heartbeat_at: nowIso(),
+        last_public_ip: clientIp(c),
+        last_native_snapshot_json: jsonText(objectValue(body, "native_snapshot") ?? {})
+      });
+    } else if (str(body, "terminal_secret")) {
+      return jsonError(c, 422, "TERMINAL_ID_REQUIRED");
+    }
+
+    const ttl = Math.max(15, Math.min(300, int(body, "ttl_seconds", 60)));
+    const rawTicket = `att_${randomHex(32)}`;
+    const expiresAt = new Date(Date.now() + ttl * 1000).toISOString();
+    const id = newId("attqr");
+    await insertRow(c, "attendance_qr_tickets", {
+      id,
+      store_id: storeId,
+      pos_id: posId,
+      ticket_hash: await sha256Hex(rawTicket),
+      issued_by_user_id: user.id,
+      expires_at: expiresAt,
+      created_at: nowIso()
+    });
+
+    const locale = strDefault(body, "locale", "zh-CN");
+    const publicBase = (c.env.PUBLIC_BASE_URL || "https://salonosg.com").replace(/\/+$/, "");
+    const webUrl = `${publicBase}/${encodeURIComponent(locale)}/m/clock?ticket=${encodeURIComponent(rawTicket)}`;
+    const deepLink = `salonos://clock?ticket=${encodeURIComponent(rawTicket)}`;
+    await audit(c, {
+      action: "attendance.qr_ticket.create",
+      subjectType: "attendance_qr_ticket",
+      subjectId: id,
+      storeId,
+      newJson: { pos_id: posId, expires_at: expiresAt }
+    });
+
+    return c.json(
+      {
+        ok: true,
+        qr_ticket: {
+          id,
+          expires_at: expiresAt,
+          ttl_seconds: ttl
+        },
+        qr_payload: webUrl,
+        web_url: webUrl,
+        deep_link: deepLink
+      },
+      201
+    );
+  });
+
+  app.get("/api/attendance/anomalies", async (c) => {
+    const user = await guard(c, ["owner", "area_manager", "store_manager", "payroll_admin"]);
+    if (user instanceof Response) return user;
+    const storeId = c.req.query("store_id") ?? user.storeIds[0] ?? null;
+    if (!storeAllowed(user, storeId)) return jsonError(c, 403, "SCOPE_MISMATCH");
+    const openOnly = c.req.query("open") !== "0";
+    const rows = await all<Row>(
+      c,
+      `SELECT a.*,
+              s.preferred_name AS staff_name,
+              st.display_name AS store_name,
+              l.event_type,
+              l.event_at,
+              l.confidence_score,
+              l.client_ip,
+              l.gps_accuracy_m,
+              l.device_id,
+              l.user_agent
+       FROM attendance_anomalies a
+       LEFT JOIN staff s ON s.id = a.staff_id
+       LEFT JOIN stores st ON st.id = a.store_id
+       LEFT JOIN attendance_logs l ON l.id = a.attendance_log_id
+       WHERE (? IS NULL OR a.store_id = ?)
+         AND (? = 0 OR a.resolved_at IS NULL)
+       ORDER BY
+         CASE a.severity WHEN 'high' THEN 1 WHEN 'medium' THEN 2 ELSE 3 END,
+         a.created_at DESC
+       LIMIT 500`,
+      storeId,
+      storeId,
+      openOnly ? 1 : 0
+    );
+    return c.json({ ok: true, anomalies: rows });
+  });
+
+  app.patch("/api/attendance/anomalies/:id", async (c) => {
+    const user = await guard(c, ["owner", "area_manager", "store_manager", "payroll_admin"]);
+    if (user instanceof Response) return user;
+    const id = c.req.param("id");
+    const existing = await first<Row>(c, "SELECT * FROM attendance_anomalies WHERE id = ?", id);
+    if (!existing) return jsonError(c, 404, "NOT_FOUND");
+    if (!storeAllowed(user, existing.store_id as string)) return jsonError(c, 403, "SCOPE_MISMATCH");
+    const body = await readBody(c);
+    const note = str(body, "resolution_note") ?? str(body, "note") ?? "reviewed";
+    await c.env.DB.prepare(
+      `UPDATE attendance_anomalies
+       SET resolved_at = ?, resolved_by = ?, resolution_note = ?
+       WHERE id = ?`
+    )
+      .bind(existing.resolved_at ?? nowIso(), existing.resolved_by ?? user.id, note, id)
+      .run();
+    const updated = await first<Row>(c, "SELECT * FROM attendance_anomalies WHERE id = ?", id);
+    await audit(c, {
+      action: "attendance.anomaly.resolve",
+      subjectType: "attendance_anomaly",
+      subjectId: id,
+      storeId: existing.store_id as string,
+      oldJson: existing,
+      newJson: updated
+    });
+    return c.json({ ok: true, anomaly: updated });
+  });
+
   app.post("/api/mobile/clock", async (c) => {
     const user = await guard(c, ALL_ROLES);
     if (user instanceof Response) return user;
     const body = await readBody(c);
-    const staffId = str(body, "staff_id") ?? (await first<{ staff_id: string }>(c, "SELECT staff_id FROM users WHERE id = ?", user.id))?.staff_id;
-    const storeId = str(body, "store_id") ?? user.storeIds[0] ?? null;
-    const eventType = strDefault(body, "event_type", "clock_in");
+    const linkedStaff = await first<{ staff_id: string | null }>(c, "SELECT staff_id FROM users WHERE id = ?", user.id);
+    const staffId = linkedStaff?.staff_id ?? null;
+    const requestedStaffId = str(body, "staff_id");
+    if (!staffId) return jsonError(c, 403, "STAFF_SESSION_REQUIRED");
+    if (requestedStaffId && requestedStaffId !== staffId) return jsonError(c, 403, "STAFF_IMPERSONATION_FORBIDDEN");
+    const rawTicket = ticketFromClockBody(body);
+    if (!rawTicket) return jsonError(c, 422, "CLOCK_TICKET_REQUIRED");
+    const ticket = await first<ClockTicketRow>(
+      c,
+      "SELECT id, store_id, pos_id, expires_at, consumed_at FROM attendance_qr_tickets WHERE ticket_hash = ?",
+      await sha256Hex(rawTicket)
+    );
+    if (!ticket || ticket.consumed_at || ticket.expires_at <= nowIso()) {
+      return jsonError(c, 403, "CLOCK_TICKET_INVALID");
+    }
+
+    const storeId = ticket.store_id;
+    const eventType = normalizeClockEventType(body);
+    if (!["clock_in", "clock_out", "break_start", "break_end"].includes(eventType)) {
+      return jsonError(c, 422, "INVALID_EVENT_TYPE");
+    }
     if (!staffId || !storeId || !storeAllowed(user, storeId)) return jsonError(c, 403, "SCOPE_MISMATCH");
     const eventAt = str(body, "event_at") ?? nowIso();
+    const gps = objectValue(body, "gps");
+    const lat = numberValue(body["lat"]) ?? numberValue(gps?.lat);
+    const lng = numberValue(body["lng"]) ?? numberValue(gps?.lng);
+    const gpsAccuracy = numberValue(body["gps_accuracy_m"]) ?? numberValue(gps?.accuracy);
+    const deviceFingerprint =
+      str(body, "device_fingerprint") ?? str(body, "deviceFp") ?? str(body, "device_id");
+    const deviceInfo = objectValue(body, "device_info") ?? objectValue(body, "deviceInfo");
+    const ip = clientIp(c);
+    const scored = await scoreClockAttempt(c, {
+      staffId,
+      deviceFingerprint,
+      deviceInfo,
+      gps: { lat, lng, accuracy: gpsAccuracy },
+      ip
+    });
+    const logId = newId("attlog");
     const log = await insertRow(c, "attendance_logs", {
-      id: newId("attlog"),
+      id: logId,
       staff_id: staffId,
       store_id: storeId,
       event_type: eventType,
       event_at: eventAt,
       source: "mobile",
-      device_id: str(body, "device_id"),
-      lat: bindValue(body["lat"]),
-      lng: bindValue(body["lng"]),
+      device_id: deviceFingerprint,
+      lat,
+      lng,
       photo_key: str(body, "photo_key"),
+      qr_ticket_id: ticket.id,
+      pos_id: ticket.pos_id,
+      device_info_json: jsonText(deviceInfo),
+      gps_accuracy_m: gpsAccuracy,
+      client_ip: ip,
+      user_agent: c.req.header("user-agent") ?? null,
+      confidence_score: scored.confidence,
+      anomaly_flags_json: jsonText(scored.anomalies.map((a) => ({
+        type: a.type,
+        severity: a.severity,
+        score_delta: a.scoreDelta
+      }))),
       created_at: nowIso()
+    });
+    await c.env.DB.prepare(
+      `UPDATE attendance_qr_tickets
+       SET consumed_at = ?, consumed_by_staff_id = ?, consumed_log_id = ?
+       WHERE id = ? AND consumed_at IS NULL`
+    )
+      .bind(nowIso(), staffId, logId, ticket.id)
+      .run();
+    await insertAttendanceAnomalies(c, {
+      attendanceLogId: logId,
+      staffId,
+      storeId,
+      anomalies: scored.anomalies
     });
     await rebuildAttendanceDay(c, staffId, storeId, eventAt.slice(0, 10));
     await audit(c, { action: "attendance.clock", subjectType: "staff", subjectId: staffId, storeId, newJson: log });
     return c.json({
       ok: true,
+      flagged: scored.anomalies.length > 0,
+      confidence: scored.confidence,
+      anomaly_count: scored.anomalies.length,
       attendance_log: log,
       attendance_day: await first<Row>(c, "SELECT * FROM attendance_days WHERE staff_id = ? AND work_date = ?", staffId, eventAt.slice(0, 10))
     });
@@ -1454,19 +2488,99 @@ async function rebuildAttendanceDay(c: Ctx, staffId: string, storeId: string, da
     staffId,
     date
   );
+  const shift = await first<{
+    id: string;
+    store_id: string;
+    start_at: string;
+    end_at: string;
+    break_minutes: number;
+    status: string;
+  }>(
+    c,
+    `SELECT id, store_id, start_at, end_at, break_minutes, status
+     FROM staff_shifts
+     WHERE staff_id = ? AND shift_date = ? AND status = 'published'
+     ORDER BY start_at ASC LIMIT 1`,
+    staffId,
+    date
+  );
   const firstIn = logs.find((log) => log.event_type === "clock_in")?.event_at ?? null;
   const lastOut = [...logs].reverse().find((log) => log.event_type === "clock_out")?.event_at ?? null;
-  const worked = firstIn && lastOut ? Math.max(0, Math.round((Date.parse(lastOut) - Date.parse(firstIn)) / 60000)) : 0;
-  const existing = await first<{ id: string }>(c, "SELECT id FROM attendance_days WHERE staff_id = ? AND work_date = ?", staffId, date);
+  let actualBreakMinutes = 0;
+  const breakStarts = logs.filter((log) => log.event_type === "break_start");
+  const breakEnds = logs.filter((log) => log.event_type === "break_end");
+  for (let i = 0; i < Math.min(breakStarts.length, breakEnds.length); i += 1) {
+    actualBreakMinutes += minutesBetween(breakStarts[i]?.event_at, breakEnds[i]?.event_at);
+  }
+  const scheduledBreak = Number(shift?.break_minutes ?? 0);
+  const breakMinutes = actualBreakMinutes > 0 ? actualBreakMinutes : scheduledBreak;
+  const scheduledMinutes = shift
+    ? Math.max(0, minutesBetween(shift.start_at, shift.end_at) - scheduledBreak)
+    : 0;
+  const grossWorked = firstIn && lastOut ? minutesBetween(firstIn, lastOut) : 0;
+  const worked = firstIn && lastOut ? Math.max(0, grossWorked - breakMinutes) : 0;
+  const lateMinutes =
+    shift && firstIn
+      ? Math.max(0, minutesBetween(shift.start_at, firstIn) - ATTENDANCE_POLICY.lateGraceMinutes)
+      : 0;
+  const earlyLeaveMinutes =
+    shift && lastOut
+      ? Math.max(0, minutesBetween(lastOut, shift.end_at) - ATTENDANCE_POLICY.earlyLeaveGraceMinutes)
+      : 0;
+  const otMinutes =
+    shift && firstIn && lastOut
+      ? Math.max(0, worked - scheduledMinutes - ATTENDANCE_POLICY.otGraceMinutes)
+      : 0;
+  const unpaidLeave = await first<{ total: number }>(
+    c,
+    `SELECT COALESCE(SUM(minutes), 0) AS total
+     FROM leave_requests
+     WHERE staff_id = ? AND status = 'approved' AND leave_type = 'unpaid'
+       AND date(start_at) <= date(?) AND date(end_at) >= date(?)`,
+    staffId,
+    date,
+    date
+  );
+  const absenceMinutes = shift && logs.length === 0 ? scheduledMinutes : 0;
+  const unpaidMinutes = Number(unpaidLeave?.total ?? 0) + absenceMinutes;
+  const existing = await first<{ id: string; status: string }>(
+    c,
+    "SELECT id, status FROM attendance_days WHERE staff_id = ? AND work_date = ?",
+    staffId,
+    date
+  );
+  if (existing?.status === "locked") return;
+  const status =
+    existing?.status === "approved"
+      ? "approved"
+      : firstIn && lastOut
+        ? "complete"
+        : "incomplete";
   const row = {
     staff_id: staffId,
-    store_id: storeId,
+    store_id: shift?.store_id ?? storeId,
     work_date: date,
+    shift_id: shift?.id ?? null,
     first_clock_in_at: firstIn,
     last_clock_out_at: lastOut,
+    scheduled_minutes: scheduledMinutes,
     worked_minutes: worked,
-    status: firstIn && lastOut ? "complete" : "incomplete",
-    calc_json: jsonText({ rebuilt_at: nowIso(), logs: logs.length }),
+    break_minutes: breakMinutes,
+    late_minutes: lateMinutes,
+    early_leave_minutes: earlyLeaveMinutes,
+    ot_minutes: otMinutes,
+    unpaid_minutes: unpaidMinutes,
+    status,
+    calc_json: jsonText({
+      rebuilt_at: nowIso(),
+      logs: logs.length,
+      shift_id: shift?.id ?? null,
+      policy: ATTENDANCE_POLICY,
+      gross_worked_minutes: grossWorked,
+      actual_break_minutes: actualBreakMinutes,
+      absence_minutes: absenceMinutes,
+      unpaid_leave_minutes: Number(unpaidLeave?.total ?? 0)
+    }),
     updated_at: nowIso()
   };
   if (existing) {
@@ -1474,16 +2588,176 @@ async function rebuildAttendanceDay(c: Ctx, staffId: string, storeId: string, da
   } else {
     await insertRow(c, "attendance_days", {
       id: newId("attday"),
-      scheduled_minutes: 0,
-      break_minutes: 0,
-      late_minutes: 0,
-      early_leave_minutes: 0,
-      ot_minutes: 0,
-      unpaid_minutes: 0,
       created_at: nowIso(),
       ...row
     });
   }
+}
+
+async function buildAttendancePayrollSummary(
+  c: Ctx,
+  staffId: string,
+  run: { period_start: string; period_end: string },
+  term: {
+    pay_type: string;
+    basic_salary_cents: number;
+    hourly_rate_cents: number;
+    daily_rate_cents: number;
+    ot_multiplier_bps: number;
+  } | null
+): Promise<AttendancePayrollSummary> {
+  const shifts = await all<{
+    id: string;
+    shift_date: string;
+    start_at: string;
+    end_at: string;
+    break_minutes: number;
+  }>(
+    c,
+    `SELECT id, shift_date, start_at, end_at, break_minutes
+     FROM staff_shifts
+     WHERE staff_id = ? AND status = 'published'
+       AND shift_date BETWEEN ? AND ?
+     ORDER BY shift_date`,
+    staffId,
+    run.period_start,
+    run.period_end
+  );
+  const days = await all<{
+    work_date: string;
+    scheduled_minutes: number;
+    worked_minutes: number;
+    late_minutes: number;
+    early_leave_minutes: number;
+    ot_minutes: number;
+    unpaid_minutes: number;
+    status: string;
+  }>(
+    c,
+    `SELECT work_date, scheduled_minutes, worked_minutes, late_minutes,
+            early_leave_minutes, ot_minutes, unpaid_minutes, status
+     FROM attendance_days
+     WHERE staff_id = ? AND work_date BETWEEN ? AND ?`,
+    staffId,
+    run.period_start,
+    run.period_end
+  );
+  const dayByDate = new Map(days.map((day) => [day.work_date, day]));
+  const shiftDates = new Set(shifts.map((shift) => shift.shift_date));
+
+  let scheduledMinutes = 0;
+  let workedMinutes = 0;
+  let lateMinutes = 0;
+  let earlyLeaveMinutes = 0;
+  let otMinutes = 0;
+  let unpaidMinutes = 0;
+  let scheduledDays = 0;
+  let workedDays = 0;
+  let absentDays = 0;
+  let incompleteDays = 0;
+
+  for (const shift of shifts) {
+    const scheduled = Math.max(0, minutesBetween(shift.start_at, shift.end_at) - Number(shift.break_minutes ?? 0));
+    const day = dayByDate.get(shift.shift_date);
+    scheduledDays += 1;
+    scheduledMinutes += Number(day?.scheduled_minutes ?? scheduled);
+    if (!day) {
+      absentDays += 1;
+      unpaidMinutes += scheduled;
+      continue;
+    }
+    workedMinutes += Number(day.worked_minutes ?? 0);
+    lateMinutes += Number(day.late_minutes ?? 0);
+    earlyLeaveMinutes += Number(day.early_leave_minutes ?? 0);
+    otMinutes += Number(day.ot_minutes ?? 0);
+    unpaidMinutes += Number(day.unpaid_minutes ?? 0);
+    if (Number(day.worked_minutes ?? 0) > 0) workedDays += 1;
+    if (day.status === "incomplete") incompleteDays += 1;
+  }
+
+  for (const day of days) {
+    if (shiftDates.has(day.work_date)) continue;
+    scheduledMinutes += Number(day.scheduled_minutes ?? 0);
+    workedMinutes += Number(day.worked_minutes ?? 0);
+    lateMinutes += Number(day.late_minutes ?? 0);
+    earlyLeaveMinutes += Number(day.early_leave_minutes ?? 0);
+    otMinutes += Number(day.ot_minutes ?? 0);
+    unpaidMinutes += Number(day.unpaid_minutes ?? 0);
+    if (Number(day.worked_minutes ?? 0) > 0) workedDays += 1;
+    if (day.status === "incomplete") incompleteDays += 1;
+  }
+
+  const anomalyCounts = await first<{ open_count: number; reviewed_count: number }>(
+    c,
+    `SELECT
+       SUM(CASE WHEN resolved_at IS NULL THEN 1 ELSE 0 END) AS open_count,
+       SUM(CASE WHEN resolved_at IS NOT NULL THEN 1 ELSE 0 END) AS reviewed_count
+     FROM attendance_anomalies
+     WHERE staff_id = ? AND date(created_at) BETWEEN date(?) AND date(?)`,
+    staffId,
+    run.period_start,
+    run.period_end
+  );
+
+  const payType = term?.pay_type ?? "monthly";
+  const basic = Number(term?.basic_salary_cents ?? 0);
+  const hourlyRate = Number(term?.hourly_rate_cents ?? 0);
+  const dailyRate = Number(term?.daily_rate_cents ?? 0);
+  const otMultiplier = Number(term?.ot_multiplier_bps ?? 15000);
+  const lateDeduction = Math.min(
+    ATTENDANCE_POLICY.lateDeductionCapCents,
+    lateMinutes * ATTENDANCE_POLICY.lateDeductionCentsPerMinute
+  );
+  const prorateBase = scheduledMinutes > 0 ? basic / scheduledMinutes : 0;
+  const unpaidDeduction = Math.round(prorateBase * unpaidMinutes);
+  const earlyLeaveDeduction = Math.round(prorateBase * earlyLeaveMinutes);
+
+  const hourlyPay = payType === "hourly" ? centsFromMinutes(workedMinutes, hourlyRate) : 0;
+  const dailyPay = payType === "daily" ? workedDays * dailyRate : 0;
+  const basicPay = payType === "monthly" ? basic : dailyPay;
+  const otPay = centsFromMinutes(otMinutes, hourlyRate || Math.round(basic / 22 / 8), otMultiplier);
+  const deduction = payType === "monthly" ? lateDeduction + unpaidDeduction + earlyLeaveDeduction : 0;
+
+  return {
+    basicPayCents: basicPay,
+    hourlyPayCents: hourlyPay,
+    otPayCents: otPay,
+    deductionCents: deduction,
+    summary: {
+      scheduled_days: scheduledDays,
+      worked_days: workedDays,
+      absent_days: absentDays,
+      scheduled_minutes: scheduledMinutes,
+      worked_minutes: workedMinutes,
+      late_minutes: lateMinutes,
+      early_leave_minutes: earlyLeaveMinutes,
+      ot_minutes: otMinutes,
+      unpaid_minutes: unpaidMinutes,
+      late_deduction_cents: payType === "monthly" ? lateDeduction : 0,
+      early_leave_deduction_cents: payType === "monthly" ? earlyLeaveDeduction : 0,
+      unpaid_deduction_cents: payType === "monthly" ? unpaidDeduction : 0,
+      deduction_cents: deduction,
+      incomplete_days: incompleteDays,
+      open_anomaly_count: Number(anomalyCounts?.open_count ?? 0),
+      reviewed_anomaly_count: Number(anomalyCounts?.reviewed_count ?? 0),
+      policy_version: "sg-salon-attendance-2026-04-28"
+    }
+  };
+}
+
+async function ensurePayrollRuleVersion(
+  c: Ctx,
+  id: string,
+  ruleType: "cpf" | "sdl",
+  name: string
+): Promise<void> {
+  await c.env.DB.prepare(
+    `INSERT OR IGNORE INTO payroll_rule_versions (
+       id, country, rule_type, name, version, effective_from, rules_json, created_at, updated_at
+     ) VALUES (?, 'SG', ?, ?, ?, '1900-01-01', '{}', ?, ?)`
+  )
+    .bind(id, ruleType, name, id, nowIso(), nowIso())
+    .run();
 }
 
 function registerCommissionPayroll(app: App): void {
@@ -1619,13 +2893,70 @@ function registerCommissionPayroll(app: App): void {
         patch.approved_by = user.id;
         patch.approved_at = nowIso();
       }
-      if (status === "locked") patch.locked_at = nowIso();
+      if (status === "locked") {
+        const run = await first<{ period_start: string; period_end: string; store_id: string | null }>(
+          c,
+          "SELECT period_start, period_end, store_id FROM payroll_runs WHERE id = ?",
+          id
+        );
+        if (!run) return jsonError(c, 404, "NOT_FOUND");
+        const blockers = await first<{ incomplete_days: number; open_anomalies: number }>(
+          c,
+          `SELECT
+             (SELECT COUNT(*) FROM attendance_days
+              WHERE work_date BETWEEN ? AND ?
+                AND (? IS NULL OR store_id = ?)
+                AND status = 'incomplete') AS incomplete_days,
+             (SELECT COUNT(*) FROM attendance_anomalies
+              WHERE date(created_at) BETWEEN date(?) AND date(?)
+                AND (? IS NULL OR store_id = ?)
+                AND resolved_at IS NULL) AS open_anomalies`,
+          run.period_start,
+          run.period_end,
+          run.store_id,
+          run.store_id,
+          run.period_start,
+          run.period_end,
+          run.store_id,
+          run.store_id
+        );
+        if (Number(blockers?.incomplete_days ?? 0) > 0 || Number(blockers?.open_anomalies ?? 0) > 0) {
+          return jsonError(c, 409, "PAYROLL_ATTENDANCE_REVIEW_REQUIRED", {
+            incomplete_days: Number(blockers?.incomplete_days ?? 0),
+            open_anomalies: Number(blockers?.open_anomalies ?? 0)
+          });
+        }
+        patch.locked_at = nowIso();
+      }
       if (status === "paid") patch.paid_at = nowIso();
       await patchRow(c, "payroll_runs", id, patch);
       if (status === "locked") {
         await c.env.DB.prepare("UPDATE payroll_items SET status = 'locked', updated_at = ? WHERE payroll_run_id = ?")
           .bind(nowIso(), id)
           .run();
+        const run = await first<{ period_start: string; period_end: string; store_id: string | null }>(
+          c,
+          "SELECT period_start, period_end, store_id FROM payroll_runs WHERE id = ?",
+          id
+        );
+        if (run) {
+          await c.env.DB.prepare(
+            `UPDATE attendance_days
+             SET status = 'locked', locked_by_payroll_run_id = ?, updated_at = ?
+             WHERE work_date BETWEEN ? AND ? AND (? IS NULL OR store_id = ?)`
+          )
+            .bind(id, nowIso(), run.period_start, run.period_end, run.store_id, run.store_id)
+            .run();
+          await c.env.DB.prepare(
+            `UPDATE commission_entries
+             SET status = 'payrolled', payroll_run_id = ?, updated_at = ?
+             WHERE business_date BETWEEN ? AND ?
+               AND (? IS NULL OR store_id = ?)
+               AND status IN ('draft', 'approved')`
+          )
+            .bind(id, nowIso(), run.period_start, run.period_end, run.store_id, run.store_id)
+            .run();
+        }
       }
       if (status === "paid") {
         await c.env.DB.prepare("UPDATE payroll_items SET status = 'paid', updated_at = ? WHERE payroll_run_id = ?")
@@ -1645,6 +2976,8 @@ async function buildPayrollItems(c: Ctx, runId: string): Promise<void> {
     runId
   );
   if (!run) return;
+  await ensurePayrollRuleVersion(c, "manual_current_cpf", "cpf", "Manual current CPF");
+  await ensurePayrollRuleVersion(c, "manual_current_sdl", "sdl", "Manual current SDL");
   const staffRows = await all<{ id: string; primary_store_id: string | null; date_of_birth: string | null }>(
     c,
     `SELECT s.id, s.primary_store_id, s.date_of_birth
@@ -1668,8 +3001,11 @@ async function buildPayrollItems(c: Ctx, runId: string): Promise<void> {
   const staffCostRuleCache = new Map<string, StaffCostRule>();
   for (const staff of staffRows) {
     const term = await first<{
+      pay_type: string;
       basic_salary_cents: number;
       hourly_rate_cents: number;
+      daily_rate_cents: number;
+      ot_multiplier_bps: number;
       cpf_status: string;
       sdl_exempt: number;
       staff_cost_rule_id: string | null;
@@ -1677,7 +3013,8 @@ async function buildPayrollItems(c: Ctx, runId: string): Promise<void> {
       quota_consumed_units_bps: number | null;
     }>(
       c,
-      `SELECT basic_salary_cents, hourly_rate_cents, cpf_status, sdl_exempt,
+      `SELECT pay_type, basic_salary_cents, hourly_rate_cents, daily_rate_cents,
+              ot_multiplier_bps, cpf_status, sdl_exempt,
               staff_cost_rule_id, quota_generated_units_bps, quota_consumed_units_bps
        FROM staff_employment_terms
        WHERE staff_id = ? AND entity_id = ? AND effective_from <= ?
@@ -1688,6 +3025,7 @@ async function buildPayrollItems(c: Ctx, runId: string): Promise<void> {
       run.period_end,
       run.period_start
     );
+    const attendancePay = await buildAttendancePayrollSummary(c, staff.id, run, term);
     const commission = await first<{ total: number }>(
       c,
       `SELECT COALESCE(SUM(commission_cents), 0) AS total
@@ -1697,9 +3035,15 @@ async function buildPayrollItems(c: Ctx, runId: string): Promise<void> {
       run.period_start,
       run.period_end
     );
-    const basic = Number(term?.basic_salary_cents ?? 0);
     const comm = Number(commission?.total ?? 0);
-    const gross = basic + comm;
+    const gross = Math.max(
+      0,
+      attendancePay.basicPayCents +
+        attendancePay.hourlyPayCents +
+        attendancePay.otPayCents +
+        comm -
+        attendancePay.deductionCents
+    );
     const cpf = calcCpf(gross, term?.cpf_status ?? "exempt", staff.date_of_birth);
     const sdl = term?.sdl_exempt ? 0 : calcSdl(gross);
     const levy = await calcLevy(c, staff.id, run.period_start, run.period_end);
@@ -1722,13 +3066,13 @@ async function buildPayrollItems(c: Ctx, runId: string): Promise<void> {
       staff_id: staff.id,
       entity_id: run.entity_id,
       primary_store_id: staff.primary_store_id,
-      basic_pay_cents: basic,
-      hourly_pay_cents: 0,
-      ot_pay_cents: 0,
+      basic_pay_cents: attendancePay.basicPayCents,
+      hourly_pay_cents: attendancePay.hourlyPayCents,
+      ot_pay_cents: attendancePay.otPayCents,
       commission_cents: comm,
       allowance_cents: 0,
       bonus_cents: 0,
-      deduction_cents: 0,
+      deduction_cents: attendancePay.deductionCents,
       gross_pay_cents: gross,
       employee_cpf_cents: cpf.employee,
       employer_cpf_cents: cpf.employer,
@@ -1741,7 +3085,7 @@ async function buildPayrollItems(c: Ctx, runId: string): Promise<void> {
       quota_credit_cents: actualCost.quotaCreditCents,
       quota_consumption_cost_cents: actualCost.quotaConsumptionCostCents,
       actual_staff_cost_cents: actualCost.actualStaffCostCents,
-      attendance_summary_json: jsonText({}),
+      attendance_summary_json: jsonText(attendancePay.summary),
       commission_summary_json: jsonText({ commission_cents: comm }),
       statutory_calc_json: jsonText({ cpf, sdl, levy }),
       boss_cost_snapshot_json: jsonText(actualCost.snapshot),
@@ -2024,6 +3368,249 @@ async function calcLevy(c: Ctx, staffId: string, start: string, end: string): Pr
 function registerReportsSettings(app: App): void {
   app.get("/api/reports/daily", async (c) => reportRevenue(c, "daily"));
   app.get("/api/reports/revenue", async (c) => reportRevenue(c, "revenue"));
+  app.get("/api/reports/staff/performance", async (c) => {
+    const user = await guard(c, ["owner", "area_manager", "store_manager", "payroll_admin", "accountant"]);
+    if (user instanceof Response) return user;
+    const range = reportDateRange(c);
+    if (range instanceof Response) return range;
+    const storeId = reportStoreId(c, user);
+    if (!storeAllowed(user, storeId)) return jsonError(c, 403, "SCOPE_MISMATCH");
+    const rows = await all<{
+      staff_id: string;
+      staff_name: string;
+      store_id: string | null;
+      store_name: string | null;
+      revenue_cents: number;
+      order_count: number;
+      commission_cents: number;
+    }>(
+      c,
+      `SELECT s.id AS staff_id,
+              s.preferred_name AS staff_name,
+              s.primary_store_id AS store_id,
+              st.display_name AS store_name,
+              COALESCE(perf.revenue_cents, 0) AS revenue_cents,
+              COALESCE(perf.order_count, 0) AS order_count,
+              COALESCE(comm.commission_cents, 0) AS commission_cents
+       FROM staff s
+       LEFT JOIN stores st ON st.id = s.primary_store_id
+       LEFT JOIN (
+         SELECT oi.staff_id,
+                COALESCE(SUM(oi.net_cents), 0) AS revenue_cents,
+                COUNT(DISTINCT o.id) AS order_count
+         FROM order_items oi
+         JOIN orders o ON o.id = oi.order_id
+         WHERE oi.staff_id IS NOT NULL
+           AND oi.status = 'active'
+           AND o.status NOT IN ('voided', 'refunded')
+           AND o.business_date BETWEEN ? AND ?
+           AND (? IS NULL OR o.store_id = ?)
+         GROUP BY oi.staff_id
+       ) perf ON perf.staff_id = s.id
+       LEFT JOIN (
+         SELECT staff_id, COALESCE(SUM(commission_cents), 0) AS commission_cents
+         FROM commission_entries
+         WHERE status != 'voided'
+           AND business_date BETWEEN ? AND ?
+           AND (? IS NULL OR store_id = ?)
+         GROUP BY staff_id
+       ) comm ON comm.staff_id = s.id
+       WHERE s.status = 'active'
+         AND (? IS NULL OR s.primary_store_id = ? OR perf.staff_id IS NOT NULL OR comm.staff_id IS NOT NULL)
+       ORDER BY revenue_cents DESC, s.preferred_name`,
+      range.from,
+      range.to,
+      storeId,
+      storeId,
+      range.from,
+      range.to,
+      storeId,
+      storeId,
+      storeId,
+      storeId
+    );
+    return c.json({
+      from: range.from,
+      to: range.to,
+      store_id: storeId,
+      rows: rows.map((row, index) => {
+        const revenue = Number(row.revenue_cents ?? 0);
+        const orders = Number(row.order_count ?? 0);
+        return {
+          staff_id: row.staff_id,
+          staff_name: row.staff_name,
+          store_id: row.store_id,
+          store_name: row.store_name,
+          title: null,
+          revenue_cents: String(revenue),
+          order_count: orders,
+          avg_ticket_cents: String(orders > 0 ? Math.round(revenue / orders) : 0),
+          commission_cents: String(Number(row.commission_cents ?? 0)),
+          rank: index + 1
+        };
+      })
+    });
+  });
+  app.get("/api/reports/staff/commission", async (c) => {
+    const user = await guard(c, ["owner", "area_manager", "store_manager", "payroll_admin", "accountant"]);
+    if (user instanceof Response) return user;
+    const range = reportDateRange(c);
+    if (range instanceof Response) return range;
+    const storeId = reportStoreId(c, user);
+    if (!storeAllowed(user, storeId)) return jsonError(c, 403, "SCOPE_MISMATCH");
+    const employeeId = c.req.query("employeeId") ?? c.req.query("staff_id") ?? null;
+    const rows = await all<{
+      staff_id: string;
+      staff_name: string;
+      store_id: string | null;
+      store_name: string | null;
+      revenue_cents: number;
+      commission_cents: number;
+    }>(
+      c,
+      `SELECT s.id AS staff_id,
+              s.preferred_name AS staff_name,
+              s.primary_store_id AS store_id,
+              st.display_name AS store_name,
+              COALESCE(rev.revenue_cents, 0) AS revenue_cents,
+              COALESCE(comm.commission_cents, 0) AS commission_cents
+       FROM staff s
+       LEFT JOIN stores st ON st.id = s.primary_store_id
+       LEFT JOIN (
+         SELECT oi.staff_id, COALESCE(SUM(oi.net_cents), 0) AS revenue_cents
+         FROM order_items oi
+         JOIN orders o ON o.id = oi.order_id
+         WHERE oi.staff_id IS NOT NULL
+           AND oi.status = 'active'
+           AND o.status NOT IN ('voided', 'refunded')
+           AND o.business_date BETWEEN ? AND ?
+           AND (? IS NULL OR o.store_id = ?)
+         GROUP BY oi.staff_id
+       ) rev ON rev.staff_id = s.id
+       LEFT JOIN (
+         SELECT staff_id, COALESCE(SUM(commission_cents), 0) AS commission_cents
+         FROM commission_entries
+         WHERE status != 'voided'
+           AND business_date BETWEEN ? AND ?
+           AND (? IS NULL OR store_id = ?)
+         GROUP BY staff_id
+       ) comm ON comm.staff_id = s.id
+       WHERE s.status = 'active'
+         AND (? IS NULL OR s.id = ?)
+         AND (? IS NULL OR s.primary_store_id = ? OR rev.staff_id IS NOT NULL OR comm.staff_id IS NOT NULL)
+       ORDER BY commission_cents DESC, s.preferred_name`,
+      range.from,
+      range.to,
+      storeId,
+      storeId,
+      range.from,
+      range.to,
+      storeId,
+      storeId,
+      employeeId,
+      employeeId,
+      storeId,
+      storeId
+    );
+    return c.json({
+      from: range.from,
+      to: range.to,
+      store_id: storeId,
+      rows: rows.map((row) => {
+        const revenue = Number(row.revenue_cents ?? 0);
+        const commission = Number(row.commission_cents ?? 0);
+        return {
+          staff_id: row.staff_id,
+          staff_name: row.staff_name,
+          store_id: row.store_id,
+          store_name: row.store_name,
+          title: null,
+          commission_rate_pct: revenue > 0 ? Math.round((commission / revenue) * 10000) / 100 : 0,
+          revenue_cents: String(revenue),
+          commission_cents: String(commission)
+        };
+      })
+    });
+  });
+  app.get("/api/reports/staff/attendance", async (c) => {
+    const user = await guard(c, ["owner", "area_manager", "store_manager", "payroll_admin", "accountant"]);
+    if (user instanceof Response) return user;
+    const range = reportDateRange(c);
+    if (range instanceof Response) return range;
+    const storeId = reportStoreId(c, user);
+    if (!storeAllowed(user, storeId)) return jsonError(c, 403, "SCOPE_MISMATCH");
+    const source = await first<{ count: number }>(
+      c,
+      `SELECT COUNT(*) AS count
+       FROM attendance_days
+       WHERE work_date BETWEEN ? AND ? AND (? IS NULL OR store_id = ?)`,
+      range.from,
+      range.to,
+      storeId,
+      storeId
+    );
+    const rows = await all<{
+      staff_id: string;
+      staff_name: string;
+      store_id: string | null;
+      store_name: string | null;
+      present_days: number;
+      late_days: number;
+      absent_days: number;
+      late_minutes_total: number;
+      deduction_cents: number;
+    }>(
+      c,
+      `SELECT s.id AS staff_id,
+              s.preferred_name AS staff_name,
+              s.primary_store_id AS store_id,
+              st.display_name AS store_name,
+              COALESCE(att.present_days, 0) AS present_days,
+              COALESCE(att.late_days, 0) AS late_days,
+              0 AS absent_days,
+              COALESCE(att.late_minutes_total, 0) AS late_minutes_total,
+              COALESCE(att.late_minutes_total, 0) * 100 AS deduction_cents
+       FROM staff s
+       LEFT JOIN stores st ON st.id = s.primary_store_id
+       LEFT JOIN (
+         SELECT staff_id,
+                COUNT(CASE WHEN first_clock_in_at IS NOT NULL THEN 1 END) AS present_days,
+                COUNT(CASE WHEN late_minutes > 0 THEN 1 END) AS late_days,
+                COALESCE(SUM(late_minutes), 0) AS late_minutes_total
+         FROM attendance_days
+         WHERE work_date BETWEEN ? AND ?
+           AND (? IS NULL OR store_id = ?)
+         GROUP BY staff_id
+       ) att ON att.staff_id = s.id
+       WHERE s.status = 'active'
+         AND (? IS NULL OR s.primary_store_id = ? OR att.staff_id IS NOT NULL)
+       ORDER BY late_minutes_total DESC, s.preferred_name`,
+      range.from,
+      range.to,
+      storeId,
+      storeId,
+      storeId,
+      storeId
+    );
+    return c.json({
+      from: range.from,
+      to: range.to,
+      store_id: storeId,
+      rows: rows.map((row) => ({
+        staff_id: row.staff_id,
+        staff_name: row.staff_name,
+        store_id: row.store_id,
+        store_name: row.store_name,
+        title: null,
+        present_days: Number(row.present_days ?? 0),
+        late_days: Number(row.late_days ?? 0),
+        absent_days: Number(row.absent_days ?? 0),
+        late_minutes_total: Number(row.late_minutes_total ?? 0),
+        deduction_cents: Number(row.deduction_cents ?? 0)
+      })),
+      empty_source: Number(source?.count ?? 0) === 0
+    });
+  });
   app.get("/api/reports/payroll", async (c) => {
     const user = await guard(c, ["owner", "payroll_admin", "accountant"]);
     if (user instanceof Response) return user;
@@ -2042,12 +3629,19 @@ function registerReportsSettings(app: App): void {
   });
 
   app.get("/api/settings/stores", async (c) => {
-    const user = await guard(c, ["owner", "area_manager", "accountant"]);
+    const user = await guard(c, ["owner", "area_manager", "store_manager", "cashier", "accountant"]);
     if (user instanceof Response) return user;
+    const stores = (await all<Row>(c, "SELECT * FROM stores ORDER BY display_name")).filter((store) =>
+      storeAllowed(user, store.id as string | null)
+    );
+    const entityIds = new Set(stores.map((store) => store.entity_id).filter(Boolean));
+    const entities = (await all<Row>(c, "SELECT * FROM entities ORDER BY legal_name")).filter((entity) =>
+      user.role === "owner" || user.storeIds.length === 0 || entityIds.has(entity.id)
+    );
     return c.json({
       ok: true,
-      entities: await all<Row>(c, "SELECT * FROM entities ORDER BY legal_name"),
-      stores: await all<Row>(c, "SELECT * FROM stores ORDER BY display_name"),
+      entities,
+      stores,
       opening_hours: await all<Row>(c, "SELECT * FROM store_opening_hours ORDER BY store_id, weekday"),
       holidays: await all<Row>(c, "SELECT * FROM store_holidays ORDER BY holiday_date DESC")
     });
@@ -2109,8 +3703,18 @@ function registerReportsSettings(app: App): void {
     return c.json({
       ok: true,
       service_categories: await all<Row>(c, "SELECT * FROM service_categories ORDER BY sort_order, name"),
-      services: await all<Row>(c, "SELECT * FROM services ORDER BY name"),
-      products: await all<Row>(c, "SELECT * FROM products ORDER BY name")
+      services: await all<Row>(
+        c,
+        `SELECT s.*, sc.name AS category_name
+         FROM services s
+         LEFT JOIN service_categories sc ON sc.id = s.category_id
+         ORDER BY s.name`
+      ),
+      products: await all<Row>(c, "SELECT * FROM products ORDER BY name"),
+      payment_methods: await all<Row>(
+        c,
+        "SELECT * FROM payment_methods WHERE is_active = 1 ORDER BY sort_order, name"
+      )
     });
   });
   app.post("/api/catalog/services", async (c) => createOrUpdateSimple(c, "services", "settings.change", "service", ["owner", "area_manager"]));
@@ -2145,25 +3749,185 @@ function registerReportsSettings(app: App): void {
 async function reportRevenue(c: Ctx, kind: "daily" | "revenue") {
   const user = await guard(c, ["owner", "area_manager", "store_manager", "accountant"]);
   if (user instanceof Response) return user;
-  const storeId = c.req.query("store_id") ?? user.storeIds[0] ?? null;
+  const range = reportDateRange(c);
+  if (range instanceof Response) return range;
+  const storeId = reportStoreId(c, user);
   if (!storeAllowed(user, storeId)) return jsonError(c, 403, "SCOPE_MISMATCH");
+  const groupBy = (c.req.query("groupBy") ?? (kind === "daily" ? "day" : "day")) as string;
+  const kindFilter = c.req.query("kind") ?? null;
+  const orderFilters = [
+    "o.status != 'voided'",
+    "o.business_date BETWEEN ? AND ?",
+    "(? IS NULL OR o.store_id = ?)"
+  ];
+  const orderValues: unknown[] = [range.from, range.to, storeId, storeId];
+  if (kindFilter === "refund") {
+    orderFilters.push("o.status = 'refunded'");
+  } else if (kindFilter === "topup") {
+    orderFilters.push("EXISTS (SELECT 1 FROM order_items oi WHERE oi.order_id = o.id AND oi.item_type = 'card_topup')");
+  } else if (kindFilter === "open_card") {
+    orderFilters.push("EXISTS (SELECT 1 FROM order_items oi WHERE oi.order_id = o.id AND oi.item_type = 'card_sale')");
+  } else if (kindFilter === "package_sale") {
+    orderFilters.push("EXISTS (SELECT 1 FROM order_items oi WHERE oi.order_id = o.id AND oi.item_type = 'package')");
+  } else if (kindFilter === "consume") {
+    orderFilters.push("EXISTS (SELECT 1 FROM order_items oi WHERE oi.order_id = o.id AND oi.item_type IN ('service', 'product', 'manual'))");
+  }
+  const orderWhere = orderFilters.join(" AND ");
+
+  if (groupBy === "month") {
+    const rows = await all<Row>(
+      c,
+      `SELECT substr(o.business_date, 1, 7) AS period,
+              COALESCE(SUM(o.subtotal_cents), 0) AS gross_cents,
+              COALESCE(SUM(o.total_cents), 0) AS net_cents,
+              COALESCE(SUM(CASE WHEN o.status = 'refunded' THEN o.total_cents ELSE 0 END), 0) AS refund_cents,
+              COALESCE(SUM(o.gst_cents), 0) AS gst_cents,
+              COUNT(*) AS txn_count,
+              COUNT(CASE WHEN o.status = 'refunded' THEN 1 END) AS refund_count
+       FROM orders o
+       WHERE ${orderWhere}
+       GROUP BY period
+       ORDER BY period`,
+      ...orderValues
+    );
+    return c.json({ from: range.from, to: range.to, groupBy, rows: rows.map(revenueRowStrings) });
+  }
+
+  if (groupBy === "store") {
+    const rows = await all<Row>(
+      c,
+      `SELECT o.store_id,
+              st.display_name AS store_name,
+              COALESCE(SUM(o.subtotal_cents), 0) AS gross_cents,
+              COALESCE(SUM(o.total_cents), 0) AS net_cents,
+              COALESCE(SUM(CASE WHEN o.status = 'refunded' THEN o.total_cents ELSE 0 END), 0) AS refund_cents,
+              COALESCE(SUM(o.gst_cents), 0) AS gst_cents,
+              COUNT(*) AS txn_count,
+              COUNT(CASE WHEN o.status = 'refunded' THEN 1 END) AS refund_count,
+              COALESCE(SUM(CASE WHEN EXISTS (SELECT 1 FROM order_items oi WHERE oi.order_id = o.id AND oi.item_type IN ('service', 'product', 'manual')) THEN o.total_cents ELSE 0 END), 0) AS consume_cents,
+              COALESCE(SUM(CASE WHEN EXISTS (SELECT 1 FROM order_items oi WHERE oi.order_id = o.id AND oi.item_type = 'card_topup') THEN o.total_cents ELSE 0 END), 0) AS topup_cents,
+              COALESCE(SUM(CASE WHEN EXISTS (SELECT 1 FROM order_items oi WHERE oi.order_id = o.id AND oi.item_type IN ('card_sale', 'package')) THEN o.total_cents ELSE 0 END), 0) AS package_cents
+       FROM orders o
+       LEFT JOIN stores st ON st.id = o.store_id
+       WHERE ${orderWhere}
+       GROUP BY o.store_id
+       ORDER BY net_cents DESC`,
+      ...orderValues
+    );
+    return c.json({ from: range.from, to: range.to, groupBy, rows: rows.map(revenueRowStrings) });
+  }
+
+  if (groupBy === "service") {
+    const rows = await all<Row>(
+      c,
+      `SELECT COALESCE(oi.service_id, oi.product_id, oi.card_type_id, oi.item_type) AS service_id,
+              oi.description_snapshot AS service_name,
+              COALESCE(SUM(oi.net_cents), 0) AS revenue_cents,
+              COUNT(DISTINCT o.id) AS txn_count,
+              CASE WHEN COUNT(DISTINCT o.id) = 0 THEN 0 ELSE ROUND(COALESCE(SUM(oi.net_cents), 0) * 1.0 / COUNT(DISTINCT o.id)) END AS avg_ticket_cents
+       FROM order_items oi
+       JOIN orders o ON o.id = oi.order_id
+       WHERE ${orderWhere}
+         AND oi.status = 'active'
+       GROUP BY service_id, service_name
+       ORDER BY revenue_cents DESC
+       LIMIT 200`,
+      ...orderValues
+    );
+    return c.json({ from: range.from, to: range.to, groupBy, rows: rows.map(revenueRowStrings) });
+  }
+
+  if (groupBy === "staff") {
+    const rows = await all<Row>(
+      c,
+      `SELECT oi.staff_id,
+              s.preferred_name AS staff_name,
+              o.store_id,
+              st.display_name AS store_name,
+              COALESCE(SUM(oi.net_cents), 0) AS revenue_cents,
+              COUNT(DISTINCT o.id) AS txn_count,
+              CASE WHEN COUNT(DISTINCT o.id) = 0 THEN 0 ELSE ROUND(COALESCE(SUM(oi.net_cents), 0) * 1.0 / COUNT(DISTINCT o.id)) END AS avg_ticket_cents,
+              COALESCE(SUM(ce.commission_cents), 0) AS commission_cents
+       FROM order_items oi
+       JOIN orders o ON o.id = oi.order_id
+       LEFT JOIN staff s ON s.id = oi.staff_id
+       LEFT JOIN stores st ON st.id = o.store_id
+       LEFT JOIN commission_entries ce ON ce.order_item_id = oi.id AND ce.status != 'voided'
+       WHERE ${orderWhere}
+         AND oi.status = 'active'
+         AND oi.staff_id IS NOT NULL
+       GROUP BY oi.staff_id, o.store_id
+       ORDER BY revenue_cents DESC
+       LIMIT 200`,
+      ...orderValues
+    );
+    return c.json({ from: range.from, to: range.to, groupBy, rows: rows.map(revenueRowStrings) });
+  }
+
+  if (groupBy === "payment_method") {
+    const rows = await all<Row>(
+      c,
+      `SELECT p.payment_method_id AS payment_method,
+              pm.name AS payment_method_display,
+              COALESCE(SUM(p.amount_cents), 0) AS amount_cents,
+              COUNT(*) AS txn_count
+       FROM payments p
+       JOIN orders o ON o.id = p.order_id
+       LEFT JOIN payment_methods pm ON pm.id = p.payment_method_id
+       WHERE ${orderWhere}
+         AND p.status = 'posted'
+       GROUP BY p.payment_method_id
+       ORDER BY amount_cents DESC`,
+      ...orderValues
+    );
+    const total = rows.reduce((sum, row) => sum + Number(row.amount_cents ?? 0), 0);
+    return c.json({
+      from: range.from,
+      to: range.to,
+      groupBy,
+      rows: rows.map((row) => ({
+        ...revenueRowStrings(row),
+        share_pct: total > 0 ? Math.round((Number(row.amount_cents ?? 0) / total) * 10000) / 100 : 0
+      }))
+    });
+  }
+
   const rows = await all<Row>(
     c,
-    `SELECT o.business_date, o.store_id,
-            COUNT(*) AS orders_count,
-            COALESCE(SUM(o.subtotal_cents), 0) AS gross_sales_cents,
-            COALESCE(SUM(o.item_discount_cents + o.order_discount_cents), 0) AS discounts_cents,
-            COALESCE(SUM(o.total_cents), 0) AS total_cents,
+    `SELECT o.business_date AS period,
+            COALESCE(SUM(o.subtotal_cents), 0) AS gross_cents,
+            COALESCE(SUM(o.total_cents), 0) AS net_cents,
+            COALESCE(SUM(CASE WHEN o.status = 'refunded' THEN o.total_cents ELSE 0 END), 0) AS refund_cents,
             COALESCE(SUM(o.gst_cents), 0) AS gst_cents,
-            COALESCE(SUM(o.paid_cents), 0) AS paid_cents
+            COUNT(*) AS txn_count,
+            COUNT(CASE WHEN o.status = 'refunded' THEN 1 END) AS refund_count
      FROM orders o
-     WHERE (? IS NULL OR o.store_id = ?) AND o.status != 'voided'
-     GROUP BY o.business_date, o.store_id
-     ORDER BY o.business_date DESC LIMIT 500`,
-    storeId,
-    storeId
+     WHERE ${orderWhere}
+     GROUP BY o.business_date
+     ORDER BY o.business_date`,
+    ...orderValues
   );
-  return c.json({ ok: true, report: kind, rows });
+  return c.json({ from: range.from, to: range.to, groupBy: "day", rows: rows.map(revenueRowStrings) });
+}
+
+function revenueRowStrings(row: Row): Row {
+  const out: Row = { ...row };
+  for (const key of [
+    "gross_cents",
+    "net_cents",
+    "refund_cents",
+    "gst_cents",
+    "consume_cents",
+    "topup_cents",
+    "package_cents",
+    "revenue_cents",
+    "avg_ticket_cents",
+    "commission_cents",
+    "amount_cents"
+  ]) {
+    if (key in out) out[key] = String(Number(out[key] ?? 0));
+  }
+  return out;
 }
 
 async function simpleList(c: Ctx, table: string, roles: string[]) {

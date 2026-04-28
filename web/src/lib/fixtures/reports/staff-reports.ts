@@ -3,7 +3,7 @@
  * All amounts in cents. CPF / FWL rates from docs/BUSINESS-RULES.md.
  */
 
-import { seededRandom } from '@/lib/fixtures/format';
+import { seededRandom } from '@/lib/format';
 
 // ── Types ──────────────────────────────────────────────────────────────────
 

@@ -2,7 +2,7 @@
  * Compliance report fixtures — GST F5, CPF submissions, IR8A.
  */
 
-import { seededRandom } from '@/lib/fixtures/format';
+import { seededRandom } from '@/lib/format';
 import { GST_HISTORY, ENTITY_OPTIONS } from './gst-history';
 import { lookupGst, splitGst } from '@/lib/gst';
 

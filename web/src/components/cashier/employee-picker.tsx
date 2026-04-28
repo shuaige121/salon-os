@@ -14,7 +14,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
-import type { MockEmployee } from '@/lib/mocks/cashier';
+import type { CashierEmployee } from '@/lib/cashier/types';
 
 /**
  * Pick 1-2 serving employees per cart line · auto 50/50 when two selected.
@@ -29,13 +29,13 @@ export function EmployeePickerDialog({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  employees: MockEmployee[];
-  selected: MockEmployee[];
-  onConfirm: (next: MockEmployee[]) => void;
+  employees: CashierEmployee[];
+  selected: CashierEmployee[];
+  onConfirm: (next: CashierEmployee[]) => void;
 }) {
   const t = useTranslations('cashier.employee');
   const [query, setQuery] = useState('');
-  const [draft, setDraft] = useState<MockEmployee[]>(selected);
+  const [draft, setDraft] = useState<CashierEmployee[]>(selected);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -45,11 +45,11 @@ export function EmployeePickerDialog({
     );
   }, [employees, query]);
 
-  const toggle = (emp: MockEmployee) => {
+  const toggle = (emp: CashierEmployee) => {
     setDraft((curr) => {
       const exists = curr.find((e) => e.id === emp.id);
       if (exists) return curr.filter((e) => e.id !== emp.id);
-      if (curr.length >= 2) return [curr[1], emp].filter((e): e is MockEmployee => !!e);
+      if (curr.length >= 2) return [curr[1], emp].filter((e): e is CashierEmployee => !!e);
       return [...curr, emp];
     });
   };
@@ -92,7 +92,7 @@ export function EmployeePickerDialog({
                     </span>
                     <span>
                       <span className="block text-sm font-medium text-foreground">{emp.name}</span>
-                      <span className="block text-xs text-muted-foreground">{t(`role.${emp.role}` as Parameters<typeof t>[0])}</span>
+                      <span className="block text-xs text-muted-foreground">{employeeRoleLabel(emp.role, t)}</span>
                     </span>
                   </span>
                   {isSelected && <Check className="size-4 text-primary" />}
@@ -121,4 +121,12 @@ export function EmployeePickerDialog({
       </DialogContent>
     </Dialog>
   );
+}
+
+function employeeRoleLabel(
+  role: CashierEmployee['role'],
+  t: ReturnType<typeof useTranslations>
+): string {
+  if (role === 'staff') return role;
+  return t(`role.${role}` as Parameters<typeof t>[0]);
 }

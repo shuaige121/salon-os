@@ -1,6 +1,5 @@
 import { getTranslations } from 'next-intl/server';
 import { DepartmentsClient } from '@/components/settings/departments-client';
-import { DEPARTMENT_FIXTURES } from '@/lib/fixtures/settings';
 
 export default async function DepartmentsSettingsPage({
   params
@@ -16,7 +15,7 @@ export default async function DepartmentsSettingsPage({
         <h2 className="font-display text-2xl italic">{t('menu.departments')}</h2>
         <p className="mt-1 text-sm text-foreground-soft">{t('departmentsSubtitle')}</p>
       </div>
-      <DepartmentsClient departments={DEPARTMENT_FIXTURES} />
+      <DepartmentsClient />
     </div>
   );
 }

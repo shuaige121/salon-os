@@ -4,9 +4,8 @@ import { useTranslations } from 'next-intl';
 import { Minus, Plus, Trash2, UserPlus2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import type { CartLineItem, CashierEmployee } from '@/lib/cashier/types';
 import { formatCents } from '@/lib/money';
-import type { CartLineItem } from '@/lib/cashier/types';
-import { MOCK_EMPLOYEES, type MockEmployee } from '@/lib/mocks/cashier';
 import { EmployeePickerDialog } from './employee-picker';
 import { useState } from 'react';
 
@@ -19,15 +18,17 @@ import { useState } from 'react';
 export function CartList({
   locale,
   lines,
+  employees,
   onQuantityChange,
   onRemove,
   onEmployeesChange
 }: {
   locale: 'zh-CN' | 'en';
   lines: CartLineItem[];
+  employees: CashierEmployee[];
   onQuantityChange: (lineId: string, next: number) => void;
   onRemove: (lineId: string) => void;
-  onEmployeesChange: (lineId: string, next: MockEmployee[]) => void;
+  onEmployeesChange: (lineId: string, next: CashierEmployee[]) => void;
 }) {
   const t = useTranslations('cashier.cart');
   const [editingLine, setEditingLine] = useState<string | null>(null);
@@ -149,7 +150,7 @@ export function CartList({
         <EmployeePickerDialog
           open
           onOpenChange={(open) => { if (!open) setEditingLine(null); }}
-          employees={MOCK_EMPLOYEES}
+          employees={employees}
           selected={lines.find((l) => l.lineId === editingLine)?.servingEmployees ?? []}
           onConfirm={(next) => {
             onEmployeesChange(editingLine, next);

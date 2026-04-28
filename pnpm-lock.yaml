@@ -30,6 +30,8 @@ importers:
         specifier: ^4.84.0
         version: 4.84.1(@cloudflare/workers-types@4.20260422.1)
 
+  pos-shell: {}
+
   shared:
     devDependencies:
       typescript:

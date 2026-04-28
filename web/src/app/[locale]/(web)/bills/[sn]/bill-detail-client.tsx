@@ -40,7 +40,7 @@ import {
   formatCents,
   formatDateSGT,
   formatDateTimeSGT
-} from '@/lib/fixtures/format';
+} from '@/lib/format';
 import { RefundActions } from '@/components/bills/refund-actions';
 import { useOrderDetail } from '@/hooks/use-order-detail';
 import { ApiError } from '@/lib/api/client';

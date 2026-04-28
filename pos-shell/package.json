@@ -1,0 +1,11 @@
+{
+  "name": "@salon-os/pos-shell",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Salon OS Windows POS native WebView2 shell",
+  "scripts": {
+    "publish:win": "dotnet publish windows/SalonOs.Pos/SalonOs.Pos.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o dist/win-x64/app",
+    "dist:win": "powershell -ExecutionPolicy Bypass -File scripts/build-installer.ps1",
+    "dist": "pnpm run dist:win"
+  }
+}

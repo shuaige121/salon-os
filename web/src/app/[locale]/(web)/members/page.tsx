@@ -124,7 +124,7 @@ export default function MembersPage() {
             {t('total', { total })}
           </p>
         </div>
-        <NewMemberDialog />
+        <NewMemberDialog onCreated={() => query.refetch()} />
       </header>
 
       {/* Filter bar — search only in D2. Store/RFM/balance controls return in

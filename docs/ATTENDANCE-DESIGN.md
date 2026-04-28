@@ -2,6 +2,42 @@
 
 > 取代企业微信 / 茂日 `/storeApp/employeeFingerprint/*`。Soft enforcement：员工体验丝滑，真假由后台 confidence 打分 + 店长人审。
 
+## 0. 2026-04-28 产品决策
+
+默认方案：
+
+- **身份底座**：Salon OS 员工账号 + Salon OS session。
+- **设备校验**：员工账号绑定常用手机设备；换机走店长/管理员确认。
+- **现场证明**：POS 端生成短效 QR ticket；员工手机扫码后提交 GPS、出口 IP、设备指纹、浏览器信息等信号。
+- **风险判断**：后台按 GPS/IP/设备/QR/排班上下文计算 confidence 和 flag reasons。
+- **员工体验**：除 ticket 伪造、重放、过期等明显异常外，员工端默认显示打卡成功，不把风控细节暴露给员工。
+- **管理员重点**：管理员端必须能看到每次打卡的证据链；任何“跟往常不一样”的信号要高亮，方便查 CCTV、现场人员、排班记录。
+
+威胁模型：
+
+- 主要风险不是员工破解系统，而是员工把账号给别人、让别人代打卡。
+- 所以系统目标不是制造复杂反作弊障碍，而是让代打卡留下可核查痕迹：新设备、IP/GPS 异常、扫码 POS 不一致、排班外、历史模式突变。
+- 企业微信 / WeCom 可以以后作为 SSO 外壳，但必须落回 Salon OS 自己的员工账号、session、设备绑定和打卡校验。
+- WhatsApp / Facebook / 微信普通扫码更适合做通知或打开链接，不适合作为主要考勤身份源；它们不能替代 Salon OS 的工资、排班、审计闭环。
+
+终局闭环：
+
+```text
+排班 staff_shifts
+  -> 原始打卡 attendance_logs
+  -> 日考勤 attendance_days
+  -> 异常看板 / 管理员复核
+  -> 工资 payroll_runs / payroll_items
+  -> 迟到、旷工、早退、未打卡、OT、请假自动计算
+  -> 工资锁定后只允许后续 adjustment 修正
+```
+
+POS 原生外壳定位：
+
+- Windows POS 保持“原生壳 + 内部 Web UI”：用于开机自启、注册 POS terminal、保存 terminal secret、读取本机网络/蓝牙/WiFi 等更强权限。
+- Web UI 仍负责美观和跨平台业务界面；原生壳只提供权限和设备桥接。
+- 手机员工端优先按 PWA/Web 做：可以拿到 session、设备指纹、浏览器信息、GPS、相机扫码权限；手机号、真实 WiFi SSID/BSSID、相机硬件型号通常不能在普通浏览器里可靠直接读取，不能作为硬依赖。
+
 ## 1. 场景总览
 
 ```
@@ -195,24 +231,28 @@ if (perm.state === 'prompt') {
 
 `stores.latitude/longitude` 从 API 拉回后存 IndexedDB。离线时也能算距离。每 24h refresh。
 
-## 6. 通过规则（二元 · 硬门槛仅两信号）
+## 6. 通过规则（评分优先 · 管理员可见）
 
-**硬门槛 = IP 匹配 AND GPS 近**，两者同时满足 → **静默通过**（员工 / 店长 / 老板都看不到任何异常）。任一不满足 → 打卡仍"成功"，但**后台给管理层跳提醒**。
+**低风险 = IP 匹配 AND GPS 近 AND QR 有效 AND 设备正常**，这些同时满足 → 静默通过（员工 / 店长 / 老板都看不到任何异常）。
+
+任一关键条件不满足 → 打卡仍尽量记录为成功，但后台标记 `flagged`，进入管理员异常看板。只有 QR 签名伪造、ticket 重放、ticket 过期太久、账号 session 无效这类无法建立证据链的场景，才拒绝或要求重新扫码。
 
 ```python
-if qr.expired or qr.invalid_signature or qr.replay_detected:
-    # 只有 QR 本身问题才拒（且仍写 log 给店长审 · 员工看到 "成功"）
-    return silent_pass(flagged=True, reason="qr_bad")
+if qr.invalid_signature or qr.replay_detected:
+    # 不能建立可信证据链：拒绝或要求重扫，同时写 security log
+    return reject_or_rescan(reason="qr_bad")
 
 ip_match   = (pos.public_ip == employee_phone.public_ip) within 30s
 gps_near   = employee_gps_distance_to_store_m < 100
+device_ok  = employee_device in bound_or_recently_approved_devices
 
-if ip_match and gps_near:
+if ip_match and gps_near and device_ok:
     return silent_pass(flagged=False)   # 👌 不打扰任何人
 else:
     return silent_pass(flagged=True, missing=[
         'ip' if not ip_match else None,
         'gps' if not gps_near else None,
+        'device' if not device_ok else None,
     ])
 ```
 
@@ -222,11 +262,11 @@ else:
 
 这些信号**照样采集写到 `attendance.signals_json`**（审计用），但**不参与通过判定**、**不触发管理层提醒**：
 
-- Device fingerprint（首次绑定后记录，不绑定也不拒打卡）
+- Device fingerprint（首次绑定后记录；新设备不一定拒打卡，但必须进入管理员复核）
 - User-Agent / OS / browser / screen / hardwareConcurrency
 - WebRTC 本地 IP（有则记，没有不减分）
 - Cookie `att-bound` 在 / 不在
-- 时间是否在排班内
+- 时间是否在排班内（排班外可能是临时调班，默认不主动通知，但在详情页醒目展示）
 - GPS accuracy
 
 将来店长/老板打开 flagged 记录点详情 → 能看到所有信号（审计/溯源），但**主动通知只在 `ip_match && gps_near` 失败时触发**。
@@ -256,7 +296,7 @@ else:
 
 ### 6.5.3 什么**不**通知
 
-- ✗ Device fingerprint 不匹配 / 新设备（这交给店长手动绑定流程，不打扰老板）
+- ✗ Device fingerprint 不匹配 / 新设备（不 push 打扰老板，但进入管理员待复核列表）
 - ✗ Cookie 不在
 - ✗ 时间异常（排班外不代表作弊，可能临时调班）
 - ✗ UA / 浏览器变化
@@ -279,7 +319,26 @@ else:
 
 ## 8. D1 Schema（给 `salon` DB）
 
-补两张表（加到 `mrrj-migration/scraper/migrations/0002_attendance.sql`）：
+历史 MRRJ 迁移曾计划补 `attendance_device_binding` 和 `attendance_qr_session`。当前 Salon OS lean schema 已有 `staff_shifts`、`attendance_logs`、`attendance_days`、`payroll_runs`、`payroll_items`、`payroll_adjustments`，下一步应在当前 lean schema 上演进，不再新增旧 `attendance` 表路线。
+
+当前需要补：
+
+- `pos_terminals`
+- `clock_qr_sessions`
+- `staff_devices`
+- `attendance_logs.qr_session_id`
+- `attendance_logs.pos_terminal_id`
+- `attendance_logs.device_fp_hash`
+- `attendance_logs.public_ip`
+- `attendance_logs.signals_json`
+- `attendance_logs.confidence`
+- `attendance_logs.flagged_reason`
+- `attendance_days.review_status`
+- `attendance_days.anomaly_severity`
+- `attendance_days.reviewed_by`
+- `attendance_days.reviewed_at`
+
+旧参考结构如下，仅保留作字段意图说明：
 
 ```sql
 CREATE TABLE IF NOT EXISTS attendance_device_binding (
@@ -357,7 +416,7 @@ POST /attendance/revoke-binding             // 换机时撤销旧
 - 点击 → 调用 `BarcodeDetector` API (Chrome) 或 `@zxing/library` fallback
 - 扫到后自动 POST `/attendance/clock-in`
 - 成功 → 大绿色 ✓ + "已打卡 · 早上好, {name}"（Fraunces italic）
-- Flagged（confidence < 75）→ 仍绿色，但底部小字 "需要店长复核"（不让员工焦虑）
+- Flagged（confidence < 75）→ 员工端仍显示成功；复核状态只给管理员看
 
 ### 10.3 店长 flagged 看板（`(web)/staff/attendance/page.tsx`）
 
@@ -365,6 +424,9 @@ POST /attendance/revoke-binding             // 换机时撤销旧
 - 每行高亮 confidence < 75 的
 - 可以点进去看 signals_json（哪个信号扣了分）
 - "手动通过" / "驳回" / "要求重打卡" 按钮
+- 详情抽屉显示：排班、首末打卡、GPS 距离和精度、POS IP / 手机 IP、设备指纹、浏览器摘要、历史常用设备/IP/GPS 模式、CCTV 备注
+- 红色：IP + GPS 都异常、QR 重放/伪造、缺打卡、旷工、账号身份不匹配
+- 黄色：单一 IP/GPS 异常、新设备、排班外、迟到/早退、GPS 精度弱
 
 ## 11. 边界 / TODO
 

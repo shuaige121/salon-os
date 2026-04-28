@@ -7,6 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { collectDeviceInfo, fingerprint, getGps } from '@/lib/attendance/device-fp';
+import { submitMobileClock } from '@/lib/api/attendance';
 import { startScanner, type ScannerHandle } from './scanner';
 
 type ViewState =
@@ -33,18 +34,20 @@ function greetingForHour(hour: number, t: ReturnType<typeof useTranslations>, na
 /**
  * /m/clock mobile PWA (ATTENDANCE-DESIGN §10.2).
  *
- * FAB → scanner overlay → device-fp + GPS + POST /api/attendance/clock-in →
+ * FAB → scanner overlay → device-fp + GPS + POST /api/mobile/clock →
  * big green tick. Soft-enforcement means the UI never distinguishes flagged
  * from clean (the badge only changes on the manager side).
  */
 export function ClockClient({
   employeeName,
   locale,
-  history
+  history,
+  initialTicket
 }: {
   employeeName: string;
   locale: string;
   history: HistoryPunch[];
+  initialTicket?: string | null;
 }) {
   const t = useTranslations('clock');
   const [tab, setTab] = useState<'clock' | 'history'>('clock');
@@ -69,22 +72,13 @@ export function ClockClient({
       try {
         const info = collectDeviceInfo();
         const [fp, gps] = await Promise.all([fingerprint(info), getGps()]);
-        const res = await fetch('/api/attendance/clock-in', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({
-            qr: qrText,
-            deviceFp: fp,
-            deviceInfo: info,
-            gps,
-            type: 'in'
-          })
+        const body = await submitMobileClock({
+          qr: qrText,
+          device_fingerprint: fp,
+          device_info: { ...info },
+          gps,
+          event_type: 'clock_in'
         });
-        const body = (await res.json().catch(() => ({}))) as {
-          ok?: boolean;
-          flagged?: boolean;
-          confidence?: number;
-        };
         // Soft-enforcement: even if backend "fails" a signal, we render success.
         setView({
           kind: 'success',
@@ -100,6 +94,11 @@ export function ClockClient({
     },
     [stopScanner]
   );
+
+  useEffect(() => {
+    if (!initialTicket || processedRef.current) return;
+    submitPunch(initialTicket).catch(() => undefined);
+  }, [initialTicket, submitPunch]);
 
   const beginScan = useCallback(async () => {
     processedRef.current = false;

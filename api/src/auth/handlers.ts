@@ -117,14 +117,22 @@ function buildSessionCookie(env: Env, value: string, maxAge: number): string {
     "Path=/",
     `Max-Age=${maxAge}`,
     "HttpOnly",
-    "SameSite=Lax",
-    "Secure"
+    "SameSite=Lax"
   ];
+  if (shouldUseSecureCookie(env)) {
+    parts.push("Secure");
+  }
   const domain = env.AUTH_COOKIE_DOMAIN?.trim();
   if (domain) {
     parts.push(`Domain=${domain}`);
   }
   return parts.join("; ");
+}
+
+function shouldUseSecureCookie(env: Env): boolean {
+  if (env.AUTH_COOKIE_DOMAIN?.trim()) return true;
+  if (env.APP_ENV === "production") return true;
+  return (env.PUBLIC_BASE_URL ?? "").startsWith("https://");
 }
 
 type UserRow = {

@@ -22,7 +22,7 @@ import { Separator } from '@/components/ui/separator';
 import { Link } from '@/i18n/navigation';
 import { apiFetch } from '@/lib/api/client';
 import { ApiError } from '@/lib/api/client';
-import { formatCents } from '@/lib/fixtures/format';
+import { formatCents } from '@/lib/format';
 import {
   getStaffPerformance,
   type PerformanceResponse

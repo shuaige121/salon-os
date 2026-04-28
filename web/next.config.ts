@@ -18,6 +18,7 @@ const withNextIntl = createNextIntlPlugin('./src/i18n/request.ts');
  * shared via `AUTH_COOKIE_DOMAIN=.salonosg.com`).
  */
 const API_DEV_PROXY_TARGET = process.env.API_DEV_PROXY_TARGET;
+const IS_DEV = process.env.NODE_ENV === 'development';
 
 /**
  * Phase 3 P1 #5 — App-level security headers.
@@ -64,7 +65,7 @@ const SECURITY_HEADERS = [
     key: 'Content-Security-Policy',
     value:
       "default-src 'self'; " +
-      "script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; " +
+      `script-src 'self' 'unsafe-inline'${IS_DEV ? " 'unsafe-eval'" : ''} https://static.cloudflareinsights.com; ` +
       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
       "img-src 'self' data: https:; " +
       "connect-src 'self' https://api.salonosg.com https://static.cloudflareinsights.com; " +
@@ -81,6 +82,16 @@ const nextConfig: NextConfig = {
   // through to native <img> so the static deploy works. A2-A5 can opt-in to CF
   // loader per-image later if needed.
   images: { unoptimized: true },
+  outputFileTracingExcludes: {
+    '*': [
+      './node_modules/next/dist/server/capsize-font-metrics.json',
+      './node_modules/next/dist/compiled/next-devtools/**',
+      './node_modules/next/dist/compiled/@next/font/**',
+      './node_modules/next/dist/compiled/postcss-preset-env/**',
+      './node_modules/next/dist/compiled/cssnano-simple/**',
+      './node_modules/next/dist/compiled/@vercel/nft/**'
+    ]
+  },
   // PWA icons / manifest live under public/. No extra config needed for that.
   experimental: {
     // Keep CSS behaviour strict so A2-A5 can reason about shadcn CSS var order.

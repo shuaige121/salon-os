@@ -1,10 +1,12 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import QRCode from 'qrcode';
 import { ScanLine } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { createAttendanceQrTicket } from '@/lib/api/attendance';
+import { resolveNativePosTerminal } from '@/lib/native-pos';
 import {
   Dialog,
   DialogContent,
@@ -18,48 +20,72 @@ import {
  * Staff clock-in QR dialog — ATTENDANCE-DESIGN.md §10.1.
  *
  * - 300×300 QR, centered · dial clock above · helper line below · "关闭"
- * - `setInterval` rotates the payload every 10s (real signing in C8)
+ * - `setInterval` rotates the short-lived server ticket every 45s
  * - Each rotation fades in via a keyframed opacity transition for softness
- *
- * Payload format placeholder:
- *   salonos://clock?sid=st_001&pos=pos_a&t=<epoch>&nonce=<8-hex>&sig=stub
  */
-const ROTATE_MS = 10_000;
+const ROTATE_MS = 45_000;
 
 export function ClockQrDialog({
   open,
   onOpenChange,
-  storeName = 'Dan Hana · Chinatown',
-  storeId = 'st_001',
+  storeName = 'Current store',
+  storeId,
   posId = 'pos_a'
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   storeName?: string;
-  storeId?: string;
+  storeId?: string | null;
   posId?: string;
 }) {
+  const locale = useLocale();
   const t = useTranslations('cashier.clockQr');
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [payload, setPayload] = useState(() => buildPayload(storeId, posId));
+  const [payload, setPayload] = useState('');
+  const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(() => new Date());
 
-  // Only run intervals while dialog is open.
+  // Only mint and rotate short-lived QR tickets while the dialog is open.
   useEffect(() => {
     if (!open) return;
-    const rotateId = setInterval(() => setPayload(buildPayload(storeId, posId)), ROTATE_MS);
+    let cancelled = false;
+    const refresh = async () => {
+      try {
+        setError(null);
+        const nativeTerminal = await resolveNativePosTerminal(storeId);
+        const ticket = await createAttendanceQrTicket({
+          ...(storeId ? { store_id: storeId } : {}),
+          pos_id: nativeTerminal?.terminalId ?? posId,
+          ...(nativeTerminal
+            ? {
+                terminal_id: nativeTerminal.terminalId,
+                terminal_secret: nativeTerminal.terminalSecret,
+                native_snapshot: nativeTerminal.snapshot
+              }
+            : {}),
+          locale,
+          ttl_seconds: 60
+        });
+        if (!cancelled) setPayload(ticket.qr_payload);
+      } catch (e) {
+        if (!cancelled) setError((e as Error)?.message ?? 'ticket_error');
+      }
+    };
+    refresh().catch(() => undefined);
+    const rotateId = setInterval(() => refresh().catch(() => undefined), ROTATE_MS);
     const clockId = setInterval(() => setNow(new Date()), 1_000);
     return () => {
+      cancelled = true;
       clearInterval(rotateId);
       clearInterval(clockId);
     };
-  }, [open, storeId, posId]);
+  }, [open, storeId, posId, locale]);
 
   // Re-render QR on payload change.
   useEffect(() => {
     if (!open) return;
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    if (!canvas || !payload) return;
     QRCode.toCanvas(canvas, payload, {
       width: 300,
       margin: 1,
@@ -107,6 +133,9 @@ export function ClockQrDialog({
           <p className="flex items-center gap-2 text-sm text-foreground-soft">
             <ScanLine className="size-4 text-primary" aria-hidden /> {t('helper')}
           </p>
+          {error ? (
+            <p className="text-xs text-[var(--color-danger)]">{t('error')}</p>
+          ) : null}
           <p className="text-xs tabular-nums text-muted-foreground">
             {t('rotate', { seconds: ROTATE_MS / 1000 })}
           </p>
@@ -120,11 +149,4 @@ export function ClockQrDialog({
       </DialogContent>
     </Dialog>
   );
-}
-
-function buildPayload(storeId: string, posId: string): string {
-  const now = Date.now();
-  // 8-hex nonce · stub signature (real HMAC in Phase 3 C8)
-  const nonce = Math.floor(Math.random() * 0xffff_ffff).toString(16).padStart(8, '0');
-  return `salonos://clock?sid=${storeId}&pos=${posId}&t=${now}&nonce=${nonce}&sig=stub`;
 }

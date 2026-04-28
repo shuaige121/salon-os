@@ -7,7 +7,8 @@
  *   - Scope MISMATCH (store) → 403 with code `SCOPE_MISMATCH`
  *   - No identity at all → 401 `UNAUTHORIZED`
  *   - Boss bypasses scope checks (positive)
- *   - Bearer-JWT auth path (in addition to x-user-* headers)
+ *   - Bearer-JWT auth path
+ *   - Spoofed x-user-* headers are ignored on the public API
  *   - Pure `hasPermission()` unit coverage across 5 roles × 4 keys × 3 scopes
  *
  * We mount the middleware on a tiny Hono app instead of importing the real
@@ -68,18 +69,6 @@ type Identity = {
   entityIds?: string[];
 };
 
-/** Build the three headers the Next.js middleware forwards. */
-function headersFor(id: Identity): Record<string, string> {
-  const h: Record<string, string> = {};
-  if (id.sub) h["x-user-id"] = id.sub;
-  if (id.role) h["x-user-role"] = id.role;
-  if (id.storeId !== undefined && id.storeId !== null) {
-    h["x-user-store-id"] = id.storeId;
-  }
-  if (id.entityIds) h["x-user-entity-ids"] = id.entityIds.join(",");
-  return h;
-}
-
 const TEST_JWT_SECRET = "unit-test-secret-dont-use-in-prod";
 
 /** Minimal Env stub. Only JWT_SECRET is read by the rbac middleware. */
@@ -94,6 +83,21 @@ const TEST_ENV = {
   DB: {} as D1Database,
   JWT_SECRET: TEST_JWT_SECRET
 } as const satisfies Env;
+
+async function headersFor(id: Identity): Promise<Record<string, string>> {
+  const now = Math.floor(Date.now() / 1000);
+  const payload: JwtPayload = {
+    sub: id.sub ?? "u-test",
+    role: id.role ?? "staff",
+    name: "Test User",
+    login_name: id.sub ?? "u-test",
+    storeId: id.storeId ?? null,
+    entityIds: id.entityIds ?? [],
+    iat: now,
+    exp: now + 3600
+  };
+  return { authorization: `Bearer ${await signJwt(payload, TEST_JWT_SECRET)}` };
+}
 
 // ── Pure hasPermission() matrix ────────────────────────────────────────────
 
@@ -229,7 +233,7 @@ describe("requirePermission — HTTP boundary", () => {
     const app = mkApp();
     const res = await app.request(
       "/members?storeId=store-A",
-      { headers: headersFor({ sub: "u1", role: "staff", storeId: "store-A" }) },
+      { headers: await headersFor({ sub: "u1", role: "staff", storeId: "store-A" }) },
       TEST_ENV
     );
     expect(res.status).toBe(200);
@@ -244,7 +248,7 @@ describe("requirePermission — HTTP boundary", () => {
       "/employees",
       {
         method: "POST",
-        headers: headersFor({ sub: "u1", role: "manager", storeId: "store-A" })
+        headers: await headersFor({ sub: "u1", role: "manager", storeId: "store-A" })
       },
       TEST_ENV
     );
@@ -257,7 +261,7 @@ describe("requirePermission — HTTP boundary", () => {
     const app = mkApp();
     const res = await app.request(
       "/members?storeId=store-B",
-      { headers: headersFor({ sub: "u1", role: "staff", storeId: "store-A" }) },
+      { headers: await headersFor({ sub: "u1", role: "staff", storeId: "store-A" }) },
       TEST_ENV
     );
     expect(res.status).toBe(403);
@@ -277,10 +281,26 @@ describe("requirePermission — HTTP boundary", () => {
     const app = mkApp();
     const res = await app.request(
       "/members?storeId=store-Z",
-      { headers: headersFor({ sub: "boss-1", role: "boss", storeId: null }) },
+      { headers: await headersFor({ sub: "boss-1", role: "boss", storeId: null }) },
       TEST_ENV
     );
     expect(res.status).toBe(200);
+  });
+
+  it("ignores spoofed x-user headers when no signed session is present", async () => {
+    const app = mkApp();
+    const res = await app.request(
+      "/members?storeId=store-Z",
+      {
+        headers: {
+          "x-user-id": "boss-1",
+          "x-user-role": "boss",
+          "x-user-store-id": "store-Z"
+        }
+      },
+      TEST_ENV
+    );
+    expect(res.status).toBe(401);
   });
 
   it("accepts Bearer JWT when x-user-* headers are absent", async () => {
@@ -401,7 +421,7 @@ describe("requirePermission — HTTP boundary", () => {
     const app = mkApp();
     const res = await app.request(
       "/authed",
-      { headers: headersFor({ sub: "u1", role: "customer" }) },
+      { headers: await headersFor({ sub: "u1", role: "customer" }) },
       TEST_ENV
     );
     expect(res.status).toBe(200);
@@ -425,7 +445,7 @@ describe("requirePermission — HTTP boundary", () => {
     const app = mkApp();
     const res = await app.request(
       "/reports/revenue?storeId=store-A",
-      { headers: headersFor({ sub: "mgr-1", role: "manager", storeId: "store-A" }) },
+      { headers: await headersFor({ sub: "mgr-1", role: "manager", storeId: "store-A" }) },
       TEST_ENV
     );
     expect(res.status).toBe(200);
@@ -435,7 +455,7 @@ describe("requirePermission — HTTP boundary", () => {
     const app = mkApp();
     const res = await app.request(
       "/reports/revenue?storeId=store-B",
-      { headers: headersFor({ sub: "mgr-1", role: "manager", storeId: "store-A" }) },
+      { headers: await headersFor({ sub: "mgr-1", role: "manager", storeId: "store-A" }) },
       TEST_ENV
     );
     expect(res.status).toBe(403);
@@ -447,7 +467,7 @@ describe("requirePermission — HTTP boundary", () => {
     const app = mkApp();
     const res = await app.request(
       "/reports/revenue",
-      { headers: headersFor({ sub: "mgr-1", role: "manager", storeId: "store-A" }) },
+      { headers: await headersFor({ sub: "mgr-1", role: "manager", storeId: "store-A" }) },
       TEST_ENV
     );
     expect(res.status).toBe(200);
@@ -457,7 +477,7 @@ describe("requirePermission — HTTP boundary", () => {
     const app = mkApp();
     const res = await app.request(
       "/reports/revenue?storeId=store-A",
-      { headers: headersFor({ sub: "s-1", role: "staff", storeId: "store-A" }) },
+      { headers: await headersFor({ sub: "s-1", role: "staff", storeId: "store-A" }) },
       TEST_ENV
     );
     expect(res.status).toBe(403);

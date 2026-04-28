@@ -10,7 +10,7 @@
 
 import useSWR from 'swr';
 import { Card, CardContent } from '@/components/ui/card';
-import { formatCents } from '@/lib/fixtures/format';
+import { formatCents } from '@/lib/format';
 import {
   getStaffCommission,
   type CommissionResponse

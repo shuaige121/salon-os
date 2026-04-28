@@ -1,6 +1,5 @@
 import { getTranslations } from 'next-intl/server';
 import { OpeningHoursClient } from '@/components/settings/opening-hours-client';
-import { DEFAULT_WEEKLY_HOURS } from '@/lib/fixtures/settings';
 
 export default async function OpeningHoursSettingsPage({
   params
@@ -16,7 +15,7 @@ export default async function OpeningHoursSettingsPage({
         <h2 className="font-display text-2xl italic">{t('menu.openingHours')}</h2>
         <p className="mt-1 text-sm text-foreground-soft">{t('openingHoursSubtitle')}</p>
       </div>
-      <OpeningHoursClient defaultHours={DEFAULT_WEEKLY_HOURS} />
+      <OpeningHoursClient />
     </div>
   );
 }

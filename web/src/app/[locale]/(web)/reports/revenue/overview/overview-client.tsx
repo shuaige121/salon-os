@@ -63,7 +63,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { KpiCard } from '@/components/reports/kpi-card';
 import { ReportFilterBar, type Granularity } from '@/components/reports/report-filter-bar';
-import { formatCents, formatNumber } from '@/lib/fixtures/format';
+import { formatCents, formatNumber } from '@/lib/format';
 import { useRevenueReport } from '@/hooks/use-revenue-report';
 
 /** `YYYY-MM-DD` today in SGT, derived from UTC now + 8h. */

@@ -1,91 +1,111 @@
 'use client';
 
-import { useState } from 'react';
-import { Clock, Save } from 'lucide-react';
+import useSWR from 'swr';
+import { AlertTriangle, Clock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import type { WeeklyHours, DayOfWeek } from '@/lib/fixtures/settings';
+import { apiFetch } from '@/lib/api/client';
 
-const DAY_LABELS: Record<DayOfWeek, string> = {
-  mon: '周一',
-  tue: '周二',
-  wed: '周三',
-  thu: '周四',
-  fri: '周五',
-  sat: '周六',
-  sun: '周日'
-};
+const DAY_LABELS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 
-const DAYS: DayOfWeek[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
-
-interface Props {
-  defaultHours: WeeklyHours;
+interface StoreRow {
+  id: string;
+  display_name: string;
 }
 
-export function OpeningHoursClient({ defaultHours }: Props) {
-  const [hours, setHours] = useState<WeeklyHours>({ ...defaultHours });
-  const [saved, setSaved] = useState(false);
+interface OpeningHourRow {
+  id: string;
+  store_id: string;
+  weekday: number;
+  open_time: string | null;
+  close_time: string | null;
+  is_closed: 0 | 1;
+  effective_from: string;
+  effective_to: string | null;
+}
 
-  const update = (day: DayOfWeek, field: 'from' | 'to' | 'open', value: string | boolean) => {
-    setHours((prev) => ({
-      ...prev,
-      [day]: { ...prev[day], [field]: value }
-    }));
-    setSaved(false);
-  };
+interface SettingsStoresResponse {
+  ok: true;
+  stores: StoreRow[];
+  opening_hours: OpeningHourRow[];
+}
 
-  const save = () => setSaved(true);
+export function OpeningHoursClient() {
+  const { data, error, isLoading, mutate } = useSWR<SettingsStoresResponse>(
+    '/api/settings/stores',
+    () => apiFetch<SettingsStoresResponse>('/api/settings/stores')
+  );
+  const stores = data?.stores ?? [];
+  const rows = data?.opening_hours ?? [];
+
+  if (isLoading) {
+    return (
+      <div className="space-y-3">
+        {Array.from({ length: 3 }).map((_, i) => (
+          <Card key={i} className="rounded-lg border shadow-sm">
+            <CardContent className="p-4">
+              <div className="h-5 w-40 animate-pulse rounded bg-muted/60" />
+              <div className="mt-3 h-4 w-72 animate-pulse rounded bg-muted/40" />
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <Card className="border-destructive/40 bg-destructive/5">
+        <CardContent className="flex items-center gap-3 p-4 text-sm">
+          <AlertTriangle className="size-4 shrink-0 text-destructive" aria-hidden />
+          <div className="flex-1">
+            <p className="font-medium text-destructive">营业时间读取失败</p>
+            <p className="text-muted-foreground">{error instanceof Error ? error.message : '请稍后重试'}</p>
+          </div>
+          <Button variant="outline" size="sm" onClick={() => mutate()}>
+            重试
+          </Button>
+        </CardContent>
+      </Card>
+    );
+  }
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-2">
-        {DAYS.map((day) => {
-          const d = hours[day];
-          return (
-            <Card key={day} className="rounded-lg border shadow-sm">
-              <CardContent className="flex flex-wrap items-center gap-4 p-3">
-                <div className="flex w-16 items-center gap-2">
-                  <input
-                    type="checkbox"
-                    id={`open-${day}`}
-                    checked={d.open}
-                    onChange={(e) => update(day, 'open', e.target.checked)}
-                    className="size-4 accent-primary"
-                  />
-                  <Label htmlFor={`open-${day}`} className="text-sm font-medium">
-                    {DAY_LABELS[day]}
-                  </Label>
+      {stores.length === 0 ? (
+        <Card>
+          <CardContent className="p-6 text-sm text-muted-foreground">暂无门店营业时间</CardContent>
+        </Card>
+      ) : null}
+      {stores.map((store) => {
+        const storeRows = rows
+          .filter((row) => row.store_id === store.id && row.effective_to === null)
+          .sort((a, b) => a.weekday - b.weekday);
+        return (
+          <Card key={store.id} className="rounded-lg border shadow-sm">
+            <CardContent className="p-4">
+              <div className="mb-3 flex items-center gap-2">
+                <Clock className="size-4 text-primary" aria-hidden />
+                <p className="font-medium text-foreground">{store.display_name}</p>
+              </div>
+              {storeRows.length === 0 ? (
+                <p className="text-sm text-muted-foreground">未设置营业时间</p>
+              ) : (
+                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                  {storeRows.map((row) => (
+                    <div key={row.id} className="rounded-md border px-3 py-2 text-sm">
+                      <span className="font-medium">{DAY_LABELS[row.weekday] ?? `周${row.weekday}`}</span>
+                      <span className="ml-3 text-foreground-soft">
+                        {row.is_closed ? '休息' : `${row.open_time ?? '--:--'} - ${row.close_time ?? '--:--'}`}
+                      </span>
+                    </div>
+                  ))}
                 </div>
-                {d.open ? (
-                  <div className="flex items-center gap-2">
-                    <Input
-                      type="time"
-                      value={d.from}
-                      onChange={(e) => update(day, 'from', e.target.value)}
-                      className="h-8 w-28 rounded-sm text-sm"
-                    />
-                    <span className="text-foreground-soft">–</span>
-                    <Input
-                      type="time"
-                      value={d.to}
-                      onChange={(e) => update(day, 'to', e.target.value)}
-                      className="h-8 w-28 rounded-sm text-sm"
-                    />
-                  </div>
-                ) : (
-                  <span className="text-sm text-muted-foreground">休息</span>
-                )}
-              </CardContent>
-            </Card>
-          );
-        })}
-      </div>
-      <Button onClick={save} className="gap-2">
-        <Save className="size-4" />
-        {saved ? '已保存' : '保存营业时间'}
-      </Button>
+              )}
+            </CardContent>
+          </Card>
+        );
+      })}
     </div>
   );
 }

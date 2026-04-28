@@ -39,7 +39,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Link } from '@/i18n/navigation';
 import { cn } from '@/lib/utils';
-import { formatCents, formatDateSGT } from '@/lib/fixtures/format';
+import { formatCents, formatDateSGT } from '@/lib/format';
 import { useOrders, type OrderRow } from '@/hooks/use-orders';
 
 // Tab order — `all` clears the kind filter, rest map directly to the

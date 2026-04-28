@@ -1,16 +1,5 @@
-import { notFound } from 'next/navigation';
-import { getLocale } from 'next-intl/server';
-import { getComplaint } from '@/lib/fixtures/complaints';
-import { ComplaintDetailClient } from './complaint-detail-client';
+import { PlaceholderPage } from '@/components/app/placeholder-page';
 
-interface Props {
-  params: Promise<{ id: string; locale: string }>;
-}
-
-export default async function ComplaintDetailPage({ params }: Props) {
-  const { id } = await params;
-  const locale = await getLocale();
-  const complaint = getComplaint(id);
-  if (!complaint) notFound();
-  return <ComplaintDetailClient complaint={complaint} locale={locale} />;
+export default function ComplaintDetailPage() {
+  return <PlaceholderPage title="投诉详情" agent="真实投诉工单后端未接入" backHref="/complaints" />;
 }

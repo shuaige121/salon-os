@@ -11,7 +11,7 @@
 import useSWR from 'swr';
 import { AlertCircle } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
-import { formatCents, formatNumber } from '@/lib/fixtures/format';
+import { formatCents, formatNumber } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import {
   getStaffAttendance,

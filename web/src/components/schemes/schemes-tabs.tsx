@@ -11,7 +11,8 @@ import {
 } from 'lucide-react';
 import { Link, usePathname } from '@/i18n/navigation';
 import { cn } from '@/lib/utils';
-import type { SchemeSlug } from '@/lib/mocks/schemes';
+
+type SchemeSlug = 'card-type' | 'times-card' | 'commission' | 'integral' | 'coupon' | 'gift';
 
 /**
  * Sub-navigation bar shared by every `/schemes/*` route. Renders as a

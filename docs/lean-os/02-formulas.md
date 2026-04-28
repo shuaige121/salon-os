@@ -185,6 +185,17 @@ absence_deduction_cents = daily_salary_cents * unpaid_absence_days
 lateness_deduction_cents = minute_rate_cents * deductible_late_minutes
 ```
 
+Salon OS default policy:
+
+```text
+lateness_deduction_cents = min(deductible_late_minutes * 100, 6000)
+```
+
+This is `$1/min`, capped at `$60` per payroll month. Absence is pro-rated from
+base salary. Early leave, unpaid leave, and missing-clock penalties should not
+be applied blindly: incomplete or red-flagged days require manager review before
+the payroll run can be locked.
+
 Hourly staff:
 
 ```text

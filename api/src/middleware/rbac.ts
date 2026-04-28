@@ -4,12 +4,9 @@
  * Exports `requirePermission(key)` — a Hono middleware that:
  *
  *   1. Resolves the caller identity from, in order of precedence:
- *        (a) the Next.js-forwarded headers `x-user-id` / `x-user-role` /
- *            `x-user-store-id` / `x-user-entity-ids`. These are set by
- *            `web/src/middleware.ts` after it verifies the JWT cookie.
- *            This is the normal in-app call path.
- *        (b) a Bearer JWT directly (CLI tooling, service-to-service, curl).
+ *        (a) a Bearer JWT directly (CLI tooling, service-to-service, curl).
  *            Verified via `verifyJwt(…, env.JWT_SECRET)`.
+ *        (b) the HttpOnly `salon_os_session` cookie.
  *      Either source populates `c.set('user', …)` with the full JWT-shaped
  *      payload so downstream handlers can read scope without re-parsing.
  *
@@ -50,66 +47,6 @@ import {
 export type RbacVariables = {
   user: JwtPayload;
 };
-
-/**
- * Parse a comma-separated header into a de-duped, sorted list.
- * Trims whitespace, drops empties, safe against `"a,,b, ,c"` noise.
- */
-function parseCsv(raw: string | null | undefined): string[] {
-  if (!raw) return [];
-  return Array.from(
-    new Set(
-      raw
-        .split(",")
-        .map((s) => s.trim())
-        .filter((s) => s.length > 0)
-    )
-  ).sort();
-}
-
-/**
- * Build a JWT-shaped payload from the four `x-user-*` headers. Returns null
- * when the required pair (`x-user-id`, `x-user-role`) is missing.
- *
- * Accepts any Hono context shape (we only read headers). The broad generic
- * lets callers with `Variables: RbacVariables` mounted pass in cleanly.
- */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function payloadFromHeaders(c: Context<any>): JwtPayload | null {
-  const sub = c.req.header("x-user-id");
-  const role = c.req.header("x-user-role");
-  if (!sub || !role) return null;
-
-  const storeHeader = c.req.header("x-user-store-id");
-  const storeId =
-    storeHeader && storeHeader.trim().length > 0 ? storeHeader.trim() : null;
-  const entityIds = parseCsv(c.req.header("x-user-entity-ids"));
-
-  // C8-D · if the web middleware propagates the `purpose` claim (from the
-  // JWT's `purpose:'password-change'` field) via `x-user-purpose`, we honor
-  // it here so rbac's temp-session guard still trips when identity comes
-  // through the header path.  Absent header = full-session (backward
-  // compatible with pre-C8-D tokens that never carried `purpose`).
-  const purposeHeader = c.req.header("x-user-purpose");
-  const purpose: JwtPayload["purpose"] =
-    purposeHeader === "password-change" ? "password-change" : undefined;
-
-  // Fabricate a synthetic payload. iat/exp are meaningless here (the edge
-  // already verified the real JWT) so we stamp `now` for both to satisfy
-  // the type; downstream handlers should treat time fields as advisory.
-  const now = Math.floor(Date.now() / 1000);
-  return {
-    sub,
-    role,
-    name: "",
-    login_name: "",
-    storeId,
-    entityIds,
-    purpose,
-    iat: now,
-    exp: now
-  };
-}
 
 /**
  * Try to resolve identity from an `Authorization: Bearer …` header.
@@ -159,15 +96,6 @@ function readSessionCookie(cookieHeader: string | undefined | null): string | nu
 /**
  * Try to resolve identity from the HttpOnly `salon_os_session` cookie.
  *
- * Browsers making direct cross-origin requests to api.salonosg.com from
- * salonosg.com carry the cookie (Domain=.salonosg.com is honoured by the
- * browser on subdomain api.salonosg.com when SameSite=Lax for GET + when
- * credentials:'include' on POST), but they do NOT carry Authorization
- * headers and — crucially — they are NOT proxied through Next.js middleware
- * that would inject `x-user-*` headers. Prior to this fallback, every
- * authenticated API hit from an SPA returned 401 UNAUTHORIZED because
- * neither the header-path nor the Bearer-path matched.
- *
  * Returns null on any failure (missing header, empty value, bad signature,
  * expired) — the middleware falls through to a 401.
  */
@@ -183,14 +111,11 @@ async function payloadFromCookie(
 }
 
 /**
- * Resolve identity. Preference: forwarded-header → bearer → cookie. Stored
- * in context on hit.
+ * Resolve identity. Preference: bearer → cookie. Stored in context on hit.
  *
- * Header-first = fastest path for requests proxied through Next.js
- * middleware (the normal SSR-page + route-handler case). Bearer-second
- * = CLI / service-to-service / curl. Cookie-third = browsers calling the
- * API cross-origin (credentials:'include') where the cookie is the only
- * auth material that reaches the worker.
+ * We intentionally do not trust `x-user-*` headers on the public Worker.
+ * Those headers are trivial to forge with direct server-side requests unless
+ * they are protected by a separate internal signed gateway.
  *
  * Exported separately so tests (and, later, the audit-log middleware in
  * C8-C) can call it without committing to a 401 response.
@@ -199,8 +124,6 @@ export async function resolveUser(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   c: Context<any>
 ): Promise<JwtPayload | null> {
-  const fromHeaders = payloadFromHeaders(c);
-  if (fromHeaders) return fromHeaders;
   const fromBearer = await payloadFromBearer(c);
   if (fromBearer) return fromBearer;
   return await payloadFromCookie(c);

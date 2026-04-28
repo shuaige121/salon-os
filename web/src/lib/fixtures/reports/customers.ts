@@ -2,7 +2,7 @@
  * Customer report fixtures — overview KPIs, retention, member balance.
  */
 
-import { seededRandom } from '@/lib/fixtures/format';
+import { seededRandom } from '@/lib/format';
 
 // ── Types ──────────────────────────────────────────────────────────────────
 

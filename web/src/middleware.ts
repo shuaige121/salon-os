@@ -16,7 +16,9 @@ const intlMiddleware = createIntlMiddleware(routing);
  *   /[locale]/403              — permission-denied landing (Wave X3)
  *   /_next/*, /favicon.ico, /manifest.json, /icon-*.png, /sw.js — assets
  */
-const PUBLIC_SEGMENTS = ['/login', '/c', '/demo', '/403'];
+const PUBLIC_SEGMENTS = ['/login', '/c', '/demo', '/403', '/system-paused'];
+const PRODUCTION_BUSINESS_LOCK = process.env.APP_ENV === 'production';
+const PRODUCTION_LOCK_ALLOWED_SEGMENTS = ['/login', '/change-password', '/system-paused', '/403'];
 
 /**
  * Wave X3 · route-level PII / admin guards (2026-04-24).
@@ -119,6 +121,22 @@ function isPublic(pathname: string): boolean {
   return PUBLIC_SEGMENTS.some((seg) => bare === seg || bare.startsWith(`${seg}/`));
 }
 
+function isProductionLockAllowed(pathname: string): boolean {
+  const bare = stripLocale(pathname);
+  return PRODUCTION_LOCK_ALLOWED_SEGMENTS.some(
+    (seg) => bare === seg || bare.startsWith(`${seg}/`)
+  );
+}
+
+function redirectToSystemPaused(request: NextRequest, locale: string): NextResponse {
+  const target = new URL(`/${locale}/system-paused`, request.url);
+  const { pathname, search } = request.nextUrl;
+  if (pathname && pathname !== `/${locale}/system-paused`) {
+    target.searchParams.set('from', pathname + search);
+  }
+  return NextResponse.redirect(target);
+}
+
 /**
  * C8-D — is this route reachable while holding a temp-session cookie?
  * Pure-function so tests can exercise it directly.
@@ -193,6 +211,13 @@ export default async function middleware(request: NextRequest) {
 
   // 1. Let next-intl resolve locale + rewrite first.
   const intlResponse = intlMiddleware(request);
+  const locale = resolveLocale(pathname);
+
+  // Production stop-line: do not expose fixture/mock business pages on the
+  // public domain while data and API contracts are still being cleaned.
+  if (PRODUCTION_BUSINESS_LOCK && !isProductionLockAllowed(pathname)) {
+    return redirectToSystemPaused(request, locale);
+  }
 
   // 2. Public routes skip auth entirely.
   if (isPublic(pathname)) {
@@ -202,7 +227,6 @@ export default async function middleware(request: NextRequest) {
   // 3. C8-A real JWT gate. The cookie value IS the JWT (previously a marker
   //    "1"). Verify signature + expiry with `JWT_SECRET` (server-side only —
   //    NEVER prefix with NEXT_PUBLIC_*).
-  const locale = resolveLocale(pathname);
   const token = request.cookies.get(SESSION_COOKIE)?.value;
   const secret = process.env.JWT_SECRET;
 

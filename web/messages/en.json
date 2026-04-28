@@ -189,6 +189,7 @@
       "helper": "Staff opens Salon OS mobile app and scans this code",
       "rotate": "Rotates every {seconds} s",
       "qrAlt": "Staff clock-in QR",
+      "error": "Could not create QR. Try again.",
       "close": "Close"
     },
     "toast": {
@@ -770,7 +771,8 @@
       "tagPlaceholder": "comma-separated, optional",
       "note": "Note",
       "submit": "Create",
-      "success": "Created member {name}"
+      "success": "Created member {name}",
+      "error": "Could not create member"
     }
   },
   "placeholder": {

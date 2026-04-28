@@ -13,8 +13,7 @@ import {
 } from '@/components/ui/dialog';
 import { Separator } from '@/components/ui/separator';
 import { formatCents, gstFromGrossCents, netFromGrossCents } from '@/lib/money';
-import type { CartLineItem, PaymentEntry } from '@/lib/cashier/types';
-import type { MockCustomer } from '@/lib/mocks/cashier';
+import type { CartLineItem, CashierCustomer, PaymentEntry } from '@/lib/cashier/types';
 
 /**
  * Pre-print receipt modal. Mirrors a real thermal-printer layout (40 char
@@ -40,7 +39,7 @@ export function ReceiptPreview({
   orderSn: string;
   storeName: string;
   createdAt: string;
-  customer: MockCustomer | null;
+  customer: CashierCustomer | null;
   cart: CartLineItem[];
   payments: PaymentEntry[];
   grandTotalCents: number;

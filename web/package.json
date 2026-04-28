@@ -14,8 +14,8 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
-    "deploy": "opennextjs-cloudflare build && wrangler deploy",
-    "deploy:dry": "opennextjs-cloudflare build && wrangler deploy --dry-run"
+    "deploy": "opennextjs-cloudflare build && wrangler deploy --minify",
+    "deploy:dry": "opennextjs-cloudflare build && wrangler deploy --dry-run --minify"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.10.0",

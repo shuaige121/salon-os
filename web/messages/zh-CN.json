@@ -189,6 +189,7 @@
       "helper": "员工打开 Salon OS 员工 App 扫此码",
       "rotate": "每 {seconds} 秒自动刷新",
       "qrAlt": "员工打卡二维码",
+      "error": "二维码生成失败，请稍后重试",
       "close": "关闭"
     },
     "toast": {
@@ -770,7 +771,8 @@
       "tagPlaceholder": "可选 · 逗号分隔",
       "note": "备注",
       "submit": "创建",
-      "success": "已创建会员 {name}"
+      "success": "已创建会员 {name}",
+      "error": "会员创建失败"
     }
   },
   "placeholder": {

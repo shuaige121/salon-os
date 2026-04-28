@@ -19,7 +19,7 @@ import { AlertTriangle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { ReportFilterBar } from '@/components/reports/report-filter-bar';
-import { formatCents, formatNumber } from '@/lib/fixtures/format';
+import { formatCents, formatNumber } from '@/lib/format';
 import { useRevenueReport } from '@/hooks/use-revenue-report';
 
 const COLORS = [

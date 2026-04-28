@@ -3,7 +3,7 @@
  * 11-store operation. All amounts in cents.
  */
 
-import { seededRandom } from '@/lib/fixtures/format';
+import { seededRandom } from '@/lib/format';
 
 // ── Types ──────────────────────────────────────────────────────────────────
 

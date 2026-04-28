@@ -8,6 +8,8 @@
     "dev:web": "pnpm -C web dev",
     "deploy:api": "pnpm -C api run deploy",
     "deploy:web": "pnpm -C web run deploy",
+    "pos:start": "pnpm -C pos-shell start",
+    "pos:dist:win": "pnpm -C pos-shell dist:win",
     "typecheck": "pnpm -r typecheck",
     "lint": "pnpm -r --if-present --parallel lint",
     "test": "pnpm -r --if-present test",

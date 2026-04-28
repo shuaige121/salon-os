@@ -1,13 +1,14 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
-import { useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Search, User2, UserPlus2, X } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { searchCashierCustomers } from '@/lib/api/cashier';
+import type { CashierCustomer } from '@/lib/cashier/types';
 import { formatCents } from '@/lib/money';
-import { searchCustomers, type MockCustomer } from '@/lib/mocks/cashier';
 
 /**
  * Customer search + selection panel for the POS side rail.
@@ -24,20 +25,39 @@ export function CustomerSearchPanel({
   onChange
 }: {
   locale: 'zh-CN' | 'en';
-  customer: MockCustomer | null;
-  onChange: (next: MockCustomer | null) => void;
+  customer: CashierCustomer | null;
+  onChange: (next: CashierCustomer | null) => void;
 }) {
   const t = useTranslations('cashier.customer');
   const [query, setQuery] = useState('');
-  const [debounced, setDebounced] = useState('');
+  const [results, setResults] = useState<CashierCustomer[]>([]);
+  const [loading, setLoading] = useState(false);
 
-  // tiny debounce via setTimeout — no deps pulled in just for this
-  useMemo(() => {
-    const id = setTimeout(() => setDebounced(query), 180);
-    return () => clearTimeout(id);
+  useEffect(() => {
+    const q = query.trim();
+    if (!q) {
+      setResults([]);
+      return;
+    }
+    let cancelled = false;
+    setLoading(true);
+    const id = setTimeout(() => {
+      searchCashierCustomers(q)
+        .then((rows) => {
+          if (!cancelled) setResults(rows);
+        })
+        .catch(() => {
+          if (!cancelled) setResults([]);
+        })
+        .finally(() => {
+          if (!cancelled) setLoading(false);
+        });
+    }, 180);
+    return () => {
+      cancelled = true;
+      clearTimeout(id);
+    };
   }, [query]);
-
-  const results = query.trim() ? searchCustomers(debounced) : [];
 
   if (customer) {
     return <SelectedCustomerCard locale={locale} customer={customer} onClear={() => onChange(null)} />;
@@ -60,7 +80,7 @@ export function CustomerSearchPanel({
             timesCardBalance: 0,
             lastVisit: '',
             tags: ['newbie']
-          } as MockCustomer)}
+          })}
           className="gap-1.5"
         >
           <UserPlus2 className="size-4" /> {t('walkin')}
@@ -83,7 +103,7 @@ export function CustomerSearchPanel({
         <ul className="flex flex-col divide-y divide-border/60 overflow-hidden rounded-md border border-border bg-card">
           {results.length === 0 ? (
             <li className="px-4 py-6 text-center text-sm text-muted-foreground">
-              {t('empty')}
+              {loading ? t('searchPlaceholder') : t('empty')}
             </li>
           ) : (
             results.map((c) => (
@@ -124,7 +144,7 @@ function SelectedCustomerCard({
   onClear
 }: {
   locale: 'zh-CN' | 'en';
-  customer: MockCustomer;
+  customer: CashierCustomer;
   onClear: () => void;
 }) {
   const t = useTranslations('cashier.customer');

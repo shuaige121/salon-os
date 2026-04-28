@@ -1,6 +1,5 @@
 import { getTranslations } from 'next-intl/server';
 import { PaymentMethodsClient } from '@/components/settings/payment-methods-client';
-import { PAYMENT_METHOD_FIXTURES } from '@/lib/fixtures/settings';
 
 export default async function PaymentMethodsSettingsPage({
   params
@@ -16,7 +15,7 @@ export default async function PaymentMethodsSettingsPage({
         <h2 className="font-display text-2xl italic">{t('menu.paymentMethods')}</h2>
         <p className="mt-1 text-sm text-foreground-soft">{t('paymentMethodsSubtitle')}</p>
       </div>
-      <PaymentMethodsClient methods={PAYMENT_METHOD_FIXTURES} />
+      <PaymentMethodsClient />
     </div>
   );
 }

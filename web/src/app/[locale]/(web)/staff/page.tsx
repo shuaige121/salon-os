@@ -3,7 +3,7 @@
 /**
  * Salon OS · Staff list — D5 live wire-up.
  *
- * Replaces the A4 `STAFF_FIXTURES` seed with the live `/api/employees`
+ * Replaces the old seeded staff list with the live `/api/employees`
  * endpoint. Pattern-for-pattern with D2's members page:
  *
  *   - search input (name / code / phone — server-side via `?q=`)

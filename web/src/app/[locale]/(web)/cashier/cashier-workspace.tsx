@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { QrCode, Receipt } from 'lucide-react';
 import { toast } from 'sonner';
@@ -13,17 +13,16 @@ import { PaymentDialog } from '@/components/cashier/payment-dialog';
 import { ReceiptPreview } from '@/components/cashier/receipt-preview';
 import { ServicePicker } from '@/components/cashier/service-picker';
 import { SummaryRail } from '@/components/cashier/summary-rail';
+import { createPaidPosOrder, getCashierBootData, type CashierBootData } from '@/lib/api/cashier';
 import { formatCents } from '@/lib/money';
 import type {
   CartLineItem,
+  CashierCustomer,
+  CashierEmployee,
+  CashierServiceItem,
   DocumentKind,
   PaymentEntry
 } from '@/lib/cashier/types';
-import type {
-  MockCustomer,
-  MockEmployee,
-  MockServiceItem
-} from '@/lib/mocks/cashier';
 
 /**
  * Full POS workspace.
@@ -49,7 +48,14 @@ export function CashierWorkspace({
   subtitle: string;
 }) {
   const t = useTranslations('cashier');
-  const [customer, setCustomer] = useState<MockCustomer | null>(null);
+  const [boot, setBoot] = useState<CashierBootData>({
+    services: [],
+    employees: [],
+    paymentMethods: []
+  });
+  const [bootError, setBootError] = useState<string | null>(null);
+  const [isBootLoading, setIsBootLoading] = useState(true);
+  const [customer, setCustomer] = useState<CashierCustomer | null>(null);
   const [cart, setCart] = useState<CartLineItem[]>([]);
   const [docKind, setDocKind] = useState<DocumentKind>('consume');
   const [payOpen, setPayOpen] = useState(false);
@@ -61,6 +67,27 @@ export function CashierWorkspace({
   const [lastCartSnapshot, setLastCartSnapshot] = useState<CartLineItem[]>([]);
   const [lastTotalCents, setLastTotalCents] = useState<number>(0);
 
+  useEffect(() => {
+    let cancelled = false;
+    setIsBootLoading(true);
+    getCashierBootData()
+      .then((data) => {
+        if (!cancelled) {
+          setBoot(data);
+          setBootError(null);
+        }
+      })
+      .catch((e) => {
+        if (!cancelled) setBootError((e as Error)?.message ?? 'BOOT_FAILED');
+      })
+      .finally(() => {
+        if (!cancelled) setIsBootLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const subtotalCents = useMemo(
     () =>
       cart.reduce(
@@ -70,7 +97,7 @@ export function CashierWorkspace({
     [cart]
   );
 
-  const addService = (service: MockServiceItem) => {
+  const addService = (service: CashierServiceItem) => {
     setCart((curr) => {
       const existing = curr.find((l) => l.service.id === service.id);
       if (existing) {
@@ -92,7 +119,7 @@ export function CashierWorkspace({
   const removeLine = (lineId: string) =>
     setCart((curr) => curr.filter((l) => l.lineId !== lineId));
 
-  const setLineEmployees = (lineId: string, employees: MockEmployee[]) =>
+  const setLineEmployees = (lineId: string, employees: CashierEmployee[]) =>
     setCart((curr) =>
       curr.map((l) => (l.lineId === lineId ? { ...l, servingEmployees: employees } : l))
     );
@@ -105,21 +132,29 @@ export function CashierWorkspace({
     setPayOpen(true);
   };
 
-  const confirmPayment = (entries: PaymentEntry[]) => {
-    const sn = generateOrderSn();
+  const confirmPayment = async (entries: PaymentEntry[]) => {
+    const cartSnapshot = cart;
+    const totalSnapshot = subtotalCents;
     const when = formatOrderStamp(locale);
-    // Snapshot cart + total BEFORE clearing so the receipt preview renders
-    // the right state after the cart is reset for the next customer.
-    setLastCartSnapshot(cart);
-    setLastTotalCents(subtotalCents);
-    setLastPayments(entries);
-    setLastOrderSn(sn);
-    setLastCreatedAt(when);
-    setPayOpen(false);
-    setReceiptOpen(true);
-    toast.success(t('toast.paid', { sn }));
-    // Reset cart (customer retained for convenience on repeat purchases)
-    setCart([]);
+    try {
+      const order = await createPaidPosOrder({
+        customer,
+        cart: cartSnapshot,
+        payments: entries,
+        paymentMethods: boot.paymentMethods
+      });
+      setLastCartSnapshot(cartSnapshot);
+      setLastTotalCents(totalSnapshot);
+      setLastPayments(entries);
+      setLastOrderSn(order.order_no);
+      setLastCreatedAt(when);
+      setPayOpen(false);
+      setReceiptOpen(true);
+      toast.success(t('toast.paid', { sn: order.order_no }));
+      setCart([]);
+    } catch (e) {
+      toast.error((e as Error)?.message ?? 'PAYMENT_FAILED');
+    }
   };
 
   const payButtonEnabled = cart.length > 0;
@@ -148,11 +183,18 @@ export function CashierWorkspace({
         <section className="flex min-w-0 flex-col gap-4 overflow-x-auto">
           <DocTypeTabs value={docKind} onChange={setDocKind} />
 
-          <ServicePicker locale={locale} onAdd={addService} />
+          {bootError ? (
+            <div className="rounded-md border border-border bg-surface p-4 text-sm text-[var(--color-danger)]">
+              {bootError}
+            </div>
+          ) : null}
+
+          <ServicePicker locale={locale} services={boot.services} onAdd={addService} />
 
           <CartList
             locale={locale}
             lines={cart}
+            employees={boot.employees}
             onQuantityChange={setLineQuantity}
             onRemove={removeLine}
             onEmployeesChange={setLineEmployees}
@@ -172,7 +214,7 @@ export function CashierWorkspace({
           <Button
             size="lg"
             className="h-12 gap-2 text-base"
-            disabled={!payButtonEnabled}
+            disabled={!payButtonEnabled || isBootLoading}
             onClick={openPayment}
           >
             <Receipt className="size-4" />
@@ -217,16 +259,6 @@ export function CashierWorkspace({
 
 // ── helpers ────────────────────────────────────────────────────────────────
 
-function generateOrderSn(): string {
-  const now = new Date();
-  const yyyy = now.getFullYear();
-  const mm = String(now.getMonth() + 1).padStart(2, '0');
-  const dd = String(now.getDate()).padStart(2, '0');
-  const seq = String(Math.floor(Math.random() * 9999)).padStart(4, '0');
-  // Z + YYYYMMDD + 4-digit · MRRJ-REFERENCE §2.4 orderSn convention
-  return `Z${yyyy}${mm}${dd}${seq}`;
-}
-
 function formatOrderStamp(locale: 'zh-CN' | 'en'): string {
   return new Intl.DateTimeFormat(locale === 'zh-CN' ? 'zh-SG' : 'en-SG', {
     dateStyle: 'medium',
@@ -234,4 +266,3 @@ function formatOrderStamp(locale: 'zh-CN' | 'en'): string {
     timeZone: 'Asia/Singapore'
   }).format(new Date());
 }
-

@@ -68,6 +68,35 @@ export interface AttendanceResponse {
   empty_source: boolean;
 }
 
+export interface AttendanceAnomalyRow {
+  id: string;
+  attendance_log_id: string | null;
+  staff_id: string;
+  staff_name: string | null;
+  store_id: string;
+  store_name: string | null;
+  anomaly_type: string;
+  severity: 'low' | 'medium' | 'high';
+  score_delta: number;
+  details_json: string | null;
+  resolved_at: string | null;
+  resolved_by: string | null;
+  resolution_note: string | null;
+  created_at: string;
+  event_type: string | null;
+  event_at: string | null;
+  confidence_score: number | null;
+  client_ip: string | null;
+  gps_accuracy_m: number | null;
+  device_id: string | null;
+  user_agent: string | null;
+}
+
+export interface AttendanceAnomaliesResponse {
+  ok: true;
+  anomalies: AttendanceAnomalyRow[];
+}
+
 function buildQs(params: Record<string, string | number | undefined | null>): string {
   const usp = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) {
@@ -107,4 +136,30 @@ export async function getStaffAttendance(params: {
 }): Promise<AttendanceResponse> {
   const qs = buildQs(params);
   return apiFetch<AttendanceResponse>(`/api/reports/staff/attendance${qs}`);
+}
+
+/** GET /api/attendance/anomalies?store_id&open */
+export async function getAttendanceAnomalies(params: {
+  storeId?: string | null;
+  open?: boolean;
+} = {}): Promise<AttendanceAnomaliesResponse> {
+  const qs = buildQs({
+    store_id: params.storeId,
+    open: params.open === false ? 0 : 1
+  });
+  return apiFetch<AttendanceAnomaliesResponse>(`/api/attendance/anomalies${qs}`);
+}
+
+/** PATCH /api/attendance/anomalies/:id */
+export async function resolveAttendanceAnomaly(
+  id: string,
+  note = 'reviewed in attendance board'
+): Promise<{ ok: true; anomaly: AttendanceAnomalyRow }> {
+  return apiFetch<{ ok: true; anomaly: AttendanceAnomalyRow }>(
+    `/api/attendance/anomalies/${encodeURIComponent(id)}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify({ resolution_note: note })
+    }
+  );
 }

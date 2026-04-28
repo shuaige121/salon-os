@@ -1,39 +1,37 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Plus, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { formatCents } from '@/lib/money';
-import { MOCK_SERVICES, type MockServiceItem } from '@/lib/mocks/cashier';
+import type { CashierServiceItem } from '@/lib/cashier/types';
 
 /**
  * Top-of-cart service picker. Category filter + text filter + price tag + "+".
  * Adding twice increments quantity (handled by parent onAdd).
  */
-const CATEGORIES: MockServiceItem['category'][] = [
-  'haircut',
-  'color',
-  'perm',
-  'spa',
-  'nail',
-  'other'
-];
-
 export function ServicePicker({
   locale,
+  services,
   onAdd
 }: {
   locale: 'zh-CN' | 'en';
-  onAdd: (service: MockServiceItem) => void;
+  services: CashierServiceItem[];
+  onAdd: (service: CashierServiceItem) => void;
 }) {
   const t = useTranslations('cashier.services');
   const tCat = useTranslations('cashier.services.category');
-  const [filter, setFilter] = useState<MockServiceItem['category'] | 'all'>('all');
+  const [filter, setFilter] = useState<string>('all');
   const [q, setQ] = useState('');
 
-  const filtered = MOCK_SERVICES.filter((s) => {
+  const categories = useMemo(
+    () => Array.from(new Map(services.map((s) => [s.category, s.categoryLabel])).entries()),
+    [services]
+  );
+
+  const filtered = services.filter((s) => {
     if (filter !== 'all' && s.category !== filter) return false;
     if (!q.trim()) return true;
     const query = q.trim().toLowerCase();
@@ -61,9 +59,9 @@ export function ServicePicker({
         <CategoryPill active={filter === 'all'} onClick={() => setFilter('all')}>
           {tCat('all')}
         </CategoryPill>
-        {CATEGORIES.map((cat) => (
+        {categories.map(([cat, label]) => (
           <CategoryPill key={cat} active={filter === cat} onClick={() => setFilter(cat)}>
-            {tCat(cat as Parameters<typeof tCat>[0])}
+            {label || cat}
           </CategoryPill>
         ))}
       </div>
@@ -81,7 +79,7 @@ export function ServicePicker({
                   {locale === 'en' ? service.nameEn : service.name}
                 </p>
                 <p className="truncate text-xs text-muted-foreground">
-                  {service.durationMin} min · {tCat(service.category as Parameters<typeof tCat>[0])}
+                  {service.durationMin} min · {service.categoryLabel || service.category}
                 </p>
               </div>
               <div className="flex items-center gap-2">

@@ -1,27 +1,30 @@
 import { ClockClient } from '@/components/app/clock/clock-client';
-import { mockAttendance, STAFF_FIXTURES } from '@/lib/fixtures/staff';
+import { getServerSession } from '@/lib/auth/server-session';
 
 /**
  * /m/clock — employee handheld PWA (ATTENDANCE-DESIGN §10.2).
  *
- * Real app will read the session / employee record server-side; for MVP we
- * seed with the first fixture so the happy path always has a name to greet.
- *
- * Soft enforcement: even when the mock API flags the punch, UI stays green.
+ * Soft enforcement: even when the API flags the punch, UI stays green while
+ * managers see anomalies in the attendance review surface.
  */
 export default async function ClockPage({
-  params
+  params,
+  searchParams
 }: {
   params: Promise<{ locale: string }>;
+  searchParams?: Promise<{ ticket?: string | string[] }>;
 }) {
   const { locale } = await params;
-  const me = STAFF_FIXTURES[0]!; // TODO(C-B1): read from session /me
-  const punches = mockAttendance(me, 30);
-  const history = punches.map((p) => ({
-    date: p.date,
-    clockIn: p.clockIn ?? '—',
-    clockOut: p.clockOut
-  }));
+  const session = await getServerSession();
+  const search = await searchParams;
+  const ticket = Array.isArray(search?.ticket) ? search?.ticket[0] : search?.ticket;
 
-  return <ClockClient employeeName={me.name} locale={locale} history={history} />;
+  return (
+    <ClockClient
+      employeeName={session.name ?? (locale === 'zh-CN' ? '员工' : 'Staff')}
+      locale={locale}
+      history={[]}
+      initialTicket={ticket ?? null}
+    />
+  );
 }

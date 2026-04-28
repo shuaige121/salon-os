@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import useSWR from 'swr';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import { UserPlus } from 'lucide-react';
@@ -24,9 +25,25 @@ import {
   SelectTrigger,
   SelectValue
 } from '@/components/ui/select';
-import { STORE_OPTIONS } from '@/lib/fixtures/stores';
+import { ApiError, apiFetch } from '@/lib/api/client';
 
-export function NewMemberDialog() {
+interface StoreOption {
+  id: string;
+  display_name?: string | null;
+  name?: string | null;
+}
+
+interface StoresResponse {
+  ok: true;
+  stores: StoreOption[];
+}
+
+interface CustomerCreateResponse {
+  ok: true;
+  customer: { id: string; display_name: string };
+}
+
+export function NewMemberDialog({ onCreated }: { onCreated?: () => void }) {
   const t = useTranslations('members');
   const tDlg = useTranslations('members.newDialog');
   const tCommon = useTranslations('common');
@@ -36,16 +53,27 @@ export function NewMemberDialog() {
   const [mobile, setMobile] = React.useState('');
   const [gender, setGender] = React.useState<'F' | 'M' | 'other'>('F');
   const [birthday, setBirthday] = React.useState('');
-  const [storeId, setStoreId] = React.useState<string>(STORE_OPTIONS[0]!.id);
+  const [storeId, setStoreId] = React.useState('');
   const [tagText, setTagText] = React.useState('');
   const [note, setNote] = React.useState('');
+  const storesQuery = useSWR<StoresResponse>(
+    open ? '/api/settings/stores' : null,
+    () => apiFetch<StoresResponse>('/api/settings/stores')
+  );
+  const stores = storesQuery.data?.stores ?? [];
+
+  React.useEffect(() => {
+    if (open && stores.length > 0 && !storeId) {
+      setStoreId(stores[0]!.id);
+    }
+  }, [open, storeId, stores]);
 
   const reset = () => {
     setName('');
     setMobile('');
     setGender('F');
     setBirthday('');
-    setStoreId(STORE_OPTIONS[0]!.id);
+    setStoreId(stores[0]?.id ?? '');
     setTagText('');
     setNote('');
   };
@@ -56,12 +84,32 @@ export function NewMemberDialog() {
     e.preventDefault();
     if (!canSubmit) return;
     setSubmitting(true);
-    // Optimistic only — real create API lives in Phase 3 (C3 backend).
-    await new Promise((r) => setTimeout(r, 250));
-    setSubmitting(false);
-    toast.success(tDlg('success', { name }));
-    setOpen(false);
-    reset();
+    try {
+      const notes = [tagText.trim() ? `Tags: ${tagText.trim()}` : null, note.trim() || null]
+        .filter(Boolean)
+        .join('\n');
+      await apiFetch<CustomerCreateResponse>('/api/customers', {
+        method: 'POST',
+        body: JSON.stringify({
+          display_name: name.trim(),
+          phone_e164: mobile.trim(),
+          gender,
+          birthday: birthday || undefined,
+          home_store_id: storeId || undefined,
+          source: 'manual',
+          notes: notes || undefined
+        })
+      });
+      toast.success(tDlg('success', { name }));
+      setOpen(false);
+      reset();
+      onCreated?.();
+    } catch (error) {
+      const message = error instanceof ApiError ? error.message : tDlg('error');
+      toast.error(message);
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -126,13 +174,13 @@ export function NewMemberDialog() {
             <div className="space-y-2 sm:col-span-2">
               <Label>{tDlg('store')}</Label>
               <Select value={storeId} onValueChange={setStoreId}>
-                <SelectTrigger>
-                  <SelectValue />
+                <SelectTrigger disabled={storesQuery.isLoading || stores.length === 0}>
+                  <SelectValue placeholder={storesQuery.isLoading ? tCommon('loading') : tDlg('store')} />
                 </SelectTrigger>
                 <SelectContent>
-                  {STORE_OPTIONS.map((s) => (
+                  {stores.map((s) => (
                     <SelectItem key={s.id} value={s.id}>
-                      {s.name}
+                      {s.display_name ?? s.name ?? s.id}
                     </SelectItem>
                   ))}
                 </SelectContent>
