@@ -19,10 +19,23 @@ dotnet publish $project `
   -p:IncludeNativeLibrariesForSelfExtract=true `
   -o $publishDir
 
-$makensis = Get-Command makensis -ErrorAction SilentlyContinue
-if (-not $makensis) {
+$makensisCommand = Get-Command makensis -ErrorAction SilentlyContinue
+$makensisPath = if ($makensisCommand) { $makensisCommand.Source } else { $null }
+if (-not $makensisPath) {
+  $candidates = @(
+    "${env:ProgramFiles(x86)}\NSIS\makensis.exe",
+    "$env:ProgramFiles\NSIS\makensis.exe"
+  )
+  foreach ($candidate in $candidates) {
+    if ($candidate -and (Test-Path $candidate)) {
+      $makensisPath = $candidate
+      break
+    }
+  }
+}
+if (-not $makensisPath) {
   throw "makensis was not found. Install NSIS first, for example: choco install nsis -y"
 }
 
-& $makensis.Source "/DAPP_SOURCE=$publishDir" "/DOUTPUT_EXE=$installer" $nsi
+& $makensisPath "/DAPP_SOURCE=$publishDir" "/DOUTPUT_EXE=$installer" $nsi
 Write-Host "Installer created: $installer"
