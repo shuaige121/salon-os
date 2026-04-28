@@ -1,0 +1,262 @@
+/*
+ * minimal-claude · editorial-magazine variant
+ * scoped to .mc-root · paper-warm light + ink-deep dark
+ *
+ * design philosophy:
+ *   • editorial / magazine — column rules, drop-cap headline, oversized serif
+ *     numerals, rule-line dividers
+ *   • single accent: vermilion #C8102E
+ *   • palette: warm bone paper #F5F1E8 / ink #0E0E0E / hairline #D8D0BE
+ *   • typography: Instrument Serif (display) · Instrument Sans (body) ·
+ *     IBM Plex Mono (numerals + meta)
+ *   • motion: ONE page-load crescendo · staggered hairline reveals + a
+ *     vertical rule sweep — 60fps via composited transforms only
+ */
+
+.mc-root {
+  --mc-paper:        #F5F1E8;
+  --mc-paper-2:      #EDE6D2;
+  --mc-ink:          #0E0E0E;
+  --mc-ink-2:        #2B2A26;
+  --mc-muted:        #6E6A60;
+  --mc-rule:         #C9C2AE;
+  --mc-rule-soft:    #DDD6C2;
+  --mc-accent:       #C8102E;
+  --mc-accent-ink:   #FAF7EE;
+
+  background: var(--mc-paper);
+  color: var(--mc-ink);
+  font-family: var(--mc-sans), 'Instrument Sans', ui-sans-serif, system-ui, sans-serif;
+  font-feature-settings: 'ss01' 1, 'cv11' 1;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+.dark .mc-root,
+.mc-root.dark {
+  --mc-paper:        #0E0E0E;
+  --mc-paper-2:      #161513;
+  --mc-ink:          #EFEAE0;
+  --mc-ink-2:        #C7C2B6;
+  --mc-muted:        #8A8579;
+  --mc-rule:         #2B2A26;
+  --mc-rule-soft:    #1F1E1B;
+  --mc-accent:       #E63A4F;
+  --mc-accent-ink:   #0E0E0E;
+}
+
+/* ── Typography helpers ──────────────────────────────────────────── */
+.mc-serif      { font-family: var(--mc-serif), 'Instrument Serif', 'Times New Roman', Georgia, serif; font-weight: 400; }
+.mc-serif-it   { font-family: var(--mc-serif), 'Instrument Serif', 'Times New Roman', Georgia, serif; font-style: italic; font-weight: 400; }
+.mc-mono       { font-family: var(--mc-mono),  'IBM Plex Mono', ui-monospace, monospace; font-feature-settings: 'tnum' 1, 'zero' 1; }
+.mc-tracked    { letter-spacing: 0.22em; text-transform: uppercase; }
+.mc-tracked-sm { letter-spacing: 0.14em; text-transform: uppercase; }
+
+/* drop-cap on headline */
+.mc-dropcap::first-letter {
+  font-family: var(--mc-serif), 'Instrument Serif', serif;
+  float: left;
+  font-size: 4.6em;
+  line-height: 0.86;
+  padding: 0.08em 0.10em 0 0;
+  color: var(--mc-accent);
+  font-style: italic;
+}
+
+/* Hairline rules — 0.5px on retina */
+.mc-rule        { border-color: var(--mc-rule); }
+.mc-rule-soft   { border-color: var(--mc-rule-soft); }
+.mc-rule-h      { background: var(--mc-rule); height: 1px; }
+
+/* Tabular numerals */
+.mc-tnum { font-variant-numeric: tabular-nums; }
+
+/* ── The page-load crescendo ────────────────────────────────────────
+ * One choreographed reveal. Hairline rules sweep, headline drops in,
+ * sidebar columns slide. Composited transforms only → 60fps.
+ */
+@keyframes mc-rule-sweep {
+  from { transform: scaleX(0); }
+  to   { transform: scaleX(1); }
+}
+@keyframes mc-vrule-sweep {
+  from { transform: scaleY(0); }
+  to   { transform: scaleY(1); }
+}
+@keyframes mc-fade-up {
+  from { opacity: 0; transform: translate3d(0, 14px, 0); }
+  to   { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes mc-fade-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+@keyframes mc-mask-up {
+  from { clip-path: inset(100% 0 0 0); }
+  to   { clip-path: inset(0 0 0 0); }
+}
+@keyframes mc-accent-pulse {
+  0%   { box-shadow: 0 0 0 0 rgba(200, 16, 46, 0.25); }
+  100% { box-shadow: 0 0 0 14px rgba(200, 16, 46, 0); }
+}
+
+/* The big horizontal masthead rule */
+.mc-anim-rule-x {
+  transform-origin: left center;
+  animation: mc-rule-sweep 720ms cubic-bezier(0.83, 0, 0.17, 1) 80ms both;
+  will-change: transform;
+}
+/* Vertical column rules */
+.mc-anim-rule-y {
+  transform-origin: top center;
+  animation: mc-vrule-sweep 720ms cubic-bezier(0.83, 0, 0.17, 1) 320ms both;
+  will-change: transform;
+}
+/* Headline mask reveal */
+.mc-anim-mask {
+  animation: mc-mask-up 900ms cubic-bezier(0.22, 1, 0.36, 1) 240ms both;
+  will-change: clip-path;
+}
+.mc-anim-fade-up   { animation: mc-fade-up 720ms cubic-bezier(0.22, 1, 0.36, 1) both; will-change: transform, opacity; }
+.mc-anim-fade-in   { animation: mc-fade-in 600ms ease-out both; }
+.mc-delay-1 { animation-delay: 380ms; }
+.mc-delay-2 { animation-delay: 460ms; }
+.mc-delay-3 { animation-delay: 560ms; }
+.mc-delay-4 { animation-delay: 660ms; }
+.mc-delay-5 { animation-delay: 760ms; }
+.mc-delay-6 { animation-delay: 860ms; }
+
+/* Accent pulse on the F1 / pay button when cart non-empty */
+.mc-pulse {
+  animation: mc-accent-pulse 1600ms ease-out infinite;
+}
+
+/* Subtle paper noise layer */
+.mc-noise {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.035;
+  mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='120'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0.7 0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>");
+}
+.dark .mc-noise { opacity: 0.06; mix-blend-mode: screen; }
+
+/* Buttons / interactive */
+.mc-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.55rem 1rem;
+  font-family: var(--mc-mono), 'IBM Plex Mono', ui-monospace, monospace;
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  border: 1px solid var(--mc-ink);
+  background: transparent;
+  color: var(--mc-ink);
+  transition: background 200ms ease, color 200ms ease, transform 120ms ease;
+  cursor: pointer;
+}
+.mc-btn:hover { background: var(--mc-ink); color: var(--mc-paper); }
+.mc-btn:active { transform: translateY(1px); }
+.mc-btn[disabled] { opacity: 0.35; cursor: not-allowed; }
+
+.mc-btn-accent {
+  border-color: var(--mc-accent);
+  background: var(--mc-accent);
+  color: var(--mc-accent-ink);
+}
+.mc-btn-accent:hover { background: var(--mc-ink); border-color: var(--mc-ink); color: var(--mc-paper); }
+
+.mc-input {
+  width: 100%;
+  padding: 0.55rem 0;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--mc-rule);
+  color: var(--mc-ink);
+  font-family: var(--mc-serif), 'Instrument Serif', serif;
+  font-size: 18px;
+  letter-spacing: 0.005em;
+  outline: none;
+  transition: border-color 240ms ease;
+}
+.mc-input:focus { border-bottom-color: var(--mc-accent); }
+.mc-input::placeholder { color: var(--mc-muted); font-style: italic; }
+
+/* Service / cart row with thin underline reveal on hover */
+.mc-row {
+  position: relative;
+  transition: padding 200ms ease, color 200ms ease;
+}
+.mc-row::after {
+  content: '';
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  height: 1px;
+  background: var(--mc-accent);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.mc-row:hover::after { transform: scaleX(1); }
+
+/* Chips (categories) — minimal pill but no rounded corners */
+.mc-chip {
+  font-family: var(--mc-mono), 'IBM Plex Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  padding: 4px 10px;
+  border: 1px solid var(--mc-rule);
+  color: var(--mc-muted);
+  background: transparent;
+  cursor: pointer;
+  transition: color 180ms ease, border-color 180ms ease, background 180ms ease;
+}
+.mc-chip:hover { color: var(--mc-ink); border-color: var(--mc-ink); }
+.mc-chip-on {
+  color: var(--mc-accent);
+  border-color: var(--mc-accent);
+}
+
+/* Big editorial number */
+.mc-megafig {
+  font-family: var(--mc-serif), 'Instrument Serif', serif;
+  font-style: italic;
+  font-size: clamp(48px, 7vw, 96px);
+  line-height: 0.9;
+  letter-spacing: -0.02em;
+  color: var(--mc-ink);
+}
+.mc-megafig .mc-cents { font-size: 0.5em; vertical-align: super; opacity: 0.7; }
+
+/* Custom thin scrollbars inside the menu / order panes */
+.mc-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--mc-rule) transparent;
+}
+.mc-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+.mc-scroll::-webkit-scrollbar-thumb { background: var(--mc-rule); }
+.mc-scroll::-webkit-scrollbar-track { background: transparent; }
+
+/* Mobile no horizontal scroll; columns collapse */
+@media (max-width: 767px) {
+  .mc-cols-3 { grid-template-columns: 1fr !important; }
+  .mc-vrule  { display: none !important; }
+  .mc-megafig { font-size: 44px; }
+}
+
+/* Honour reduced-motion */
+@media (prefers-reduced-motion: reduce) {
+  .mc-anim-rule-x,
+  .mc-anim-rule-y,
+  .mc-anim-mask,
+  .mc-anim-fade-up,
+  .mc-anim-fade-in,
+  .mc-pulse {
+    animation: none !important;
+  }
+}

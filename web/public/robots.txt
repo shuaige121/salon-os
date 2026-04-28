@@ -1,2 +1,12 @@
+# Salon OS · public marketing surface
+# All crawlers welcome on the sales / customer-facing pages.
+
 User-agent: *
 Allow: /
+
+# Sitemaps — both the marketing site and the (future) customer self-service
+# preview deploy. The marketing sitemap is generated dynamically by Next.js at
+# /sitemap.xml; we keep both endpoints listed so search engines can discover
+# the broader public surface.
+Sitemap: https://sales.salonosg.com/sitemap.xml
+Sitemap: https://sample.salonosg.com/sitemap.xml

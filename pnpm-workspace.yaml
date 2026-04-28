@@ -2,3 +2,8 @@ packages:
   - "api"
   - "web"
   - "shared"
+
+# help-site/ is intentionally NOT in this workspace.
+# Reason: help-site uses Nextra 4 which pulls zod@^4 transitively, and pnpm
+# hoisting would override web's zod@^3 (required by react-hook-form/resolvers).
+# Keep help-site self-contained with its own lockfile under help-site/.

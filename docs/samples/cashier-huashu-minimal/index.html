@@ -1,0 +1,444 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>Cashier · Huashu Minimal · 空 Kū</title>
+<meta name="viewport" content="width=1920" />
+<!--
+  花叔 huashu-design 流派：18 · Kenya Hara《空的设计》
+  Why Hara, not Bauhaus/Pentagram (A5):
+    A5 是西方理性极简——网格、对比、几何结构、信息密度
+    A6 是东方禅意极简——80%+ 留白 / 纸感 / 单色微差 / 减法即设计
+  签名细节：
+    · 整面留白 80%+，重要的不是出现什么，而是没有出现什么
+    · 三层白：纸白 / 米白 / 暖灰白，肉眼可辨
+    · 细如发丝的 hairline 0.5px 分隔，不用边框框住任何东西
+    · 一条赤土橙细线，一年只用一次的 accent
+    · 序号从 一 二 三 用汉字（zh-CN 路径）/ I II III 罗马数字（en）
+    · 不用图标，用字
+  本原型 1920×1080，独立 open 即看；Next.js 实现见 web/src/app/[locale]/(web)/cashier-styles/minimal-huashu/
+-->
+<style>
+  :root {
+    --paper:      #F7F4ED;  /* 纸白 — 暖白底 */
+    --paper-dim:  #EFEAE0;  /* 米白 — 容器抬升一点 */
+    --paper-soft: #FBF9F4;  /* 冷白 — hover 留痕 */
+    --ink:        #1F1B16;  /* 墨 */
+    --ink-soft:   #6E665B;  /* 副墨 */
+    --ink-faint:  #B8AFA1;  /* 极淡 — 占位用 */
+    --vermilion:  #C04A1A;  /* 赤土 — 一年用一次的色 */
+    --hair:       #D9D2C5;  /* 发丝线 */
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --paper:      #15130F;
+      --paper-dim:  #1B1916;
+      --paper-soft: #1F1D19;
+      --ink:        #ECE6D8;
+      --ink-soft:   #948A7B;
+      --ink-faint:  #4A453D;
+      --vermilion:  #D86A3C;
+      --hair:       #2E2A24;
+    }
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    background: var(--paper);
+    color: var(--ink);
+    font-family: 'Fraunces', 'Songti SC', 'STSong', 'Noto Serif SC', Georgia, serif;
+    font-feature-settings: "ss01", "ss02";
+    -webkit-font-smoothing: antialiased;
+    text-rendering: geometricPrecision;
+  }
+  body {
+    width: 1920px;
+    height: 1080px;
+    overflow: hidden;
+    padding: 96px 128px;
+    display: grid;
+    grid-template-columns: 1fr 1.4fr 1fr;
+    grid-template-rows: auto 1fr auto;
+    gap: 0;
+    column-gap: 96px;
+    row-gap: 0;
+  }
+  /* —— 顶部细线＋汉字标题 —— */
+  header {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: baseline;
+    padding-bottom: 56px;
+    border-bottom: 0.5px solid var(--hair);
+  }
+  header .mark {
+    font-size: 11px;
+    letter-spacing: 0.4em;
+    color: var(--ink-soft);
+    text-transform: uppercase;
+    font-family: ui-sans-serif, system-ui, sans-serif;
+  }
+  header .title {
+    font-size: 28px;
+    letter-spacing: 0.5em;
+    font-weight: 300;
+    text-align: center;
+    color: var(--ink);
+  }
+  header .title .accent {
+    color: var(--vermilion);
+    font-style: italic;
+    letter-spacing: 0;
+    margin: 0 .25em;
+  }
+  header .meta {
+    text-align: right;
+    font-size: 11px;
+    letter-spacing: 0.4em;
+    color: var(--ink-soft);
+    text-transform: uppercase;
+    font-family: ui-sans-serif, system-ui, sans-serif;
+  }
+
+  /* —— 左：顾客 —— */
+  .col-customer {
+    padding-top: 80px;
+    padding-right: 24px;
+  }
+  .stamp {
+    font-size: 10px;
+    letter-spacing: 0.55em;
+    color: var(--ink-faint);
+    margin-bottom: 28px;
+    text-transform: uppercase;
+    font-family: ui-sans-serif, system-ui, sans-serif;
+  }
+  .customer-name {
+    font-size: 44px;
+    font-weight: 300;
+    letter-spacing: 0.05em;
+    line-height: 1.1;
+    margin-bottom: 4px;
+  }
+  .customer-mobile {
+    font-size: 12px;
+    letter-spacing: 0.18em;
+    color: var(--ink-soft);
+    font-family: ui-monospace, 'SF Mono', monospace;
+    margin-bottom: 56px;
+  }
+  .pair {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    column-gap: 24px;
+    row-gap: 18px;
+    align-items: baseline;
+    border-top: 0.5px solid var(--hair);
+    padding-top: 24px;
+  }
+  .pair dt {
+    font-size: 10px;
+    letter-spacing: 0.3em;
+    color: var(--ink-soft);
+    text-transform: uppercase;
+    font-family: ui-sans-serif, system-ui, sans-serif;
+  }
+  .pair dd {
+    font-size: 18px;
+    font-weight: 300;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink);
+  }
+  .pair dd small {
+    font-size: 11px;
+    letter-spacing: 0.2em;
+    color: var(--ink-soft);
+    margin-left: 6px;
+  }
+
+  /* —— 中：购物车 —— */
+  .col-cart {
+    padding-top: 80px;
+    border-left: 0.5px solid var(--hair);
+    border-right: 0.5px solid var(--hair);
+    padding-left: 64px;
+    padding-right: 64px;
+  }
+  .cart-list {
+    list-style: none;
+  }
+  .cart-list li {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    column-gap: 32px;
+    align-items: baseline;
+    padding: 28px 0;
+    border-bottom: 0.5px solid var(--hair);
+  }
+  .cart-list .num {
+    font-size: 13px;
+    color: var(--ink-faint);
+    letter-spacing: 0.3em;
+    font-family: ui-sans-serif, system-ui, sans-serif;
+    width: 28px;
+  }
+  .cart-list .name {
+    font-size: 22px;
+    font-weight: 300;
+    letter-spacing: 0.04em;
+  }
+  .cart-list .name .qty {
+    font-size: 12px;
+    color: var(--ink-soft);
+    letter-spacing: 0.2em;
+    margin-left: 16px;
+    font-family: ui-monospace, monospace;
+  }
+  .cart-list .name .staff {
+    display: block;
+    margin-top: 10px;
+    font-size: 11px;
+    letter-spacing: 0.25em;
+    color: var(--ink-soft);
+    text-transform: uppercase;
+    font-family: ui-sans-serif, system-ui, sans-serif;
+  }
+  .cart-list .price {
+    font-size: 18px;
+    font-weight: 300;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink);
+    font-family: ui-monospace, 'SF Mono', monospace;
+    letter-spacing: 0.05em;
+  }
+  .cart-list li:last-child { border-bottom: none; }
+
+  .cart-total {
+    margin-top: 56px;
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: baseline;
+    column-gap: 32px;
+    padding-top: 32px;
+    border-top: 0.5px solid var(--ink-soft);
+  }
+  .cart-total .label {
+    font-size: 11px;
+    letter-spacing: 0.5em;
+    color: var(--ink-soft);
+    text-transform: uppercase;
+    font-family: ui-sans-serif, system-ui, sans-serif;
+  }
+  .cart-total .dot {
+    border-bottom: 0.5px dotted var(--hair);
+    height: 1px;
+    align-self: end;
+    margin-bottom: 10px;
+  }
+  .cart-total .amt {
+    font-size: 56px;
+    font-weight: 300;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+    font-family: 'Fraunces', Georgia, serif;
+  }
+  .cart-total .amt em {
+    font-style: italic;
+    color: var(--vermilion);
+    font-size: .55em;
+    margin-right: 8px;
+    vertical-align: 0.3em;
+    letter-spacing: 0.1em;
+  }
+
+  /* —— 右：服务索引 —— */
+  .col-services {
+    padding-top: 80px;
+    padding-left: 24px;
+  }
+  .svc-cat {
+    font-size: 10px;
+    letter-spacing: 0.55em;
+    color: var(--ink-faint);
+    text-transform: uppercase;
+    margin: 36px 0 14px;
+    font-family: ui-sans-serif, system-ui, sans-serif;
+  }
+  .svc-cat:first-of-type { margin-top: 0; }
+  .svc-list { list-style: none; }
+  .svc-list li {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: baseline;
+    column-gap: 16px;
+    padding: 12px 0;
+    cursor: pointer;
+    transition: background 200ms ease;
+  }
+  .svc-list li:hover { background: var(--paper-soft); }
+  .svc-list .svc-name {
+    font-size: 16px;
+    font-weight: 300;
+    letter-spacing: 0.04em;
+  }
+  .svc-list .svc-price {
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-soft);
+    font-family: ui-monospace, monospace;
+    letter-spacing: 0.04em;
+  }
+
+  /* —— 底部一行：汉字步进 + 收款印 —— */
+  footer {
+    grid-column: 1 / -1;
+    margin-top: 56px;
+    padding-top: 40px;
+    border-top: 0.5px solid var(--hair);
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+  }
+  .steps {
+    display: flex;
+    gap: 56px;
+    font-family: ui-sans-serif, system-ui, sans-serif;
+  }
+  .step {
+    display: flex;
+    align-items: baseline;
+    gap: 14px;
+    font-size: 12px;
+    letter-spacing: 0.3em;
+    color: var(--ink-soft);
+    text-transform: uppercase;
+  }
+  .step .n {
+    font-size: 14px;
+    color: var(--ink-faint);
+    font-family: 'Fraunces', Georgia, serif;
+    font-style: italic;
+  }
+  .step.active { color: var(--ink); }
+  .step.active .n { color: var(--vermilion); }
+
+  .seal {
+    display: inline-flex;
+    align-items: center;
+    gap: 28px;
+    padding: 18px 44px;
+    border: 0.5px solid var(--vermilion);
+    color: var(--vermilion);
+    font-size: 14px;
+    letter-spacing: 0.5em;
+    text-transform: uppercase;
+    font-family: 'Fraunces', Georgia, serif;
+    font-style: italic;
+    cursor: pointer;
+    transition: background 240ms ease, color 240ms ease;
+  }
+  .seal:hover { background: var(--vermilion); color: var(--paper); }
+  .seal .glyph {
+    font-size: 22px;
+    font-style: normal;
+    letter-spacing: 0;
+    font-family: 'Songti SC', 'STSong', 'Noto Serif SC', serif;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="mark">DAN&nbsp;HANA · CHINATOWN</div>
+  <div class="title">空<span class="accent">·</span>收银</div>
+  <div class="meta">2026·04·28&nbsp;&nbsp;一七：四二</div>
+</header>
+
+<!-- 左：顾客 -->
+<section class="col-customer">
+  <div class="stamp">顾&nbsp;客</div>
+  <div class="customer-name">陈丽娟</div>
+  <div class="customer-mobile">+65 9123 0001</div>
+  <dl class="pair">
+    <dt>卡&nbsp;金</dt>
+    <dd>S$&nbsp;128.00</dd>
+    <dt>次&nbsp;卡</dt>
+    <dd>3 <small>次</small></dd>
+    <dt>上&nbsp;次</dt>
+    <dd>04·15</dd>
+    <dt>类&nbsp;别</dt>
+    <dd style="font-style:italic; color:var(--ink-soft); font-size:14px;">champion · vip</dd>
+  </dl>
+</section>
+
+<!-- 中：购物车 -->
+<section class="col-cart">
+  <div class="stamp" style="text-align:center;">单&nbsp;据 · 消&nbsp;费</div>
+  <ol class="cart-list">
+    <li>
+      <span class="num">一</span>
+      <span class="name">设计剪发<span class="qty">×1</span><span class="staff">— Annie</span></span>
+      <span class="price">98.00</span>
+    </li>
+    <li>
+      <span class="num">二</span>
+      <span class="name">头皮 SPA<span class="qty">×1</span><span class="staff">— Fiona</span></span>
+      <span class="price">128.00</span>
+    </li>
+    <li>
+      <span class="num">三</span>
+      <span class="name">深层护理<span class="qty">×1</span><span class="staff">— Grace · Hannah · 50/50</span></span>
+      <span class="price">88.00</span>
+    </li>
+  </ol>
+
+  <div class="cart-total">
+    <span class="label">合&nbsp;计</span>
+    <span class="dot"></span>
+    <span class="amt"><em>S$</em>314.00</span>
+  </div>
+</section>
+
+<!-- 右：服务索引（极少类别 + 单价表） -->
+<aside class="col-services">
+  <div class="stamp">服&nbsp;务&nbsp;索&nbsp;引</div>
+
+  <div class="svc-cat">剪 · CUT</div>
+  <ul class="svc-list">
+    <li><span class="svc-name">洗剪吹</span><span class="svc-price">48.00</span></li>
+    <li><span class="svc-name">设计剪发</span><span class="svc-price">98.00</span></li>
+    <li><span class="svc-name">儿童剪发</span><span class="svc-price">28.00</span></li>
+  </ul>
+
+  <div class="svc-cat">染 · COLOUR</div>
+  <ul class="svc-list">
+    <li><span class="svc-name">全头染发</span><span class="svc-price">188.00</span></li>
+    <li><span class="svc-name">挑染</span><span class="svc-price">288.00</span></li>
+  </ul>
+
+  <div class="svc-cat">护 · CARE</div>
+  <ul class="svc-list">
+    <li><span class="svc-name">头皮 SPA</span><span class="svc-price">128.00</span></li>
+    <li><span class="svc-name">深层护理</span><span class="svc-price">88.00</span></li>
+    <li><span class="svc-name">舒缓按摩</span><span class="svc-price">58.00</span></li>
+  </ul>
+</aside>
+
+<footer>
+  <nav class="steps">
+    <span class="step active"><span class="n">一</span>选&nbsp;客</span>
+    <span class="step active"><span class="n">二</span>添&nbsp;项</span>
+    <span class="step active"><span class="n">三</span>合&nbsp;计</span>
+    <span class="step"><span class="n">四</span>收&nbsp;款</span>
+    <span class="step"><span class="n">五</span>票&nbsp;据</span>
+  </nav>
+  <button class="seal">
+    <span>收&nbsp;款</span>
+    <span class="glyph">印</span>
+  </button>
+</footer>
+
+</body>
+</html>

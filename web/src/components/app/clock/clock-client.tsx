@@ -6,7 +6,6 @@ import { Camera, Check, History, X } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { collectDeviceInfo, fingerprint, getGps } from '@/lib/attendance/device-fp';
 import { startScanner, type ScannerHandle } from './scanner';
 
 type ViewState =
@@ -67,6 +66,11 @@ export function ClockClient({
       stopScanner();
       setView({ kind: 'processing' });
       try {
+        // Dynamic import: device-fp is only needed after a QR scan; defer it out of
+        // the initial clock-client bundle to speed up first paint.
+        const { collectDeviceInfo, fingerprint, getGps } = await import(
+          '@/lib/attendance/device-fp'
+        );
         const info = collectDeviceInfo();
         const [fp, gps] = await Promise.all([fingerprint(info), getGps()]);
         const res = await fetch('/api/attendance/clock-in', {

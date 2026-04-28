@@ -1,0 +1,16 @@
+{
+  "name": "@salon-os/help",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "docs:dev": "vitepress dev . --port 3001",
+    "docs:build": "vitepress build .",
+    "deploy": "vitepress build . && wrangler deploy",
+    "deploy:dry": "vitepress build . && wrangler deploy --dry-run"
+  },
+  "devDependencies": {
+    "vitepress": "^1.6.3",
+    "wrangler": "^4.84.1"
+  }
+}

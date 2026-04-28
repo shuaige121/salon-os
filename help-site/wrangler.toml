@@ -1,0 +1,11 @@
+name = "salon-os-help"
+compatibility_date = "2026-04-01"
+workers_dev = true
+
+routes = [
+  { pattern = "help.salonosg.com", custom_domain = true }
+]
+
+[assets]
+directory = "./.vitepress/dist"
+not_found_handling = "404-page"

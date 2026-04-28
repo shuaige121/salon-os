@@ -1,0 +1,42 @@
+id: Cxx               # C0a, C2, C8 etc. — unique contract identifier
+title: 短标题         # 10-30 chars, describe the core deliverable
+type: backend         # backend | frontend | data | docs | design
+domain: 领域-tag      # e.g. d1-migration, ui-booking, auth, reporting
+
+delegate:
+  primary: codex      # codex (backend/data) | claude (frontend/design/docs)
+  primary_skill:      # optional skill name injected at execution time
+                      # e.g. frontend-design, huashu-design
+  reviewer: claude    # must be the opposite of primary
+  reviewer_prompt: >
+    你审核 X 时关注：
+    1. SQL 正确性 / 类型安全
+    2. 边界条件处理
+    3. 与已有接口的兼容性
+
+input:
+  - 文件路径 或 D1 状态描述
+  - 前置假设（如：leonardpc ~/work/mrrj-data/ 已存在 orders.jsonl）
+  - 环境变量（如：CLOUDFLARE_ACCOUNT_ID 已在 .dev.vars）
+
+output:
+  - migration/transform/xxx.py       # 必须存在的文件
+  - migration/apply_xxx.sh           # 必须存在的文件
+  - "D1 table txn_xxx 行数 >= N"     # 必须达到的系统状态
+
+acceptance:
+  - cmd: "wrangler d1 execute salon-os --command 'SELECT COUNT(*) FROM txn_xxx'"
+    expect_min: 500000               # 数值下界（行数）
+  - cmd: "python migration/transform/xxx.py --validate"
+    expect: "OK"                     # regex 匹配 stdout
+  - cmd: "wrangler d1 execute salon-os --command 'SELECT COUNT(*) FROM txn_xxx WHERE fk_col IS NULL'"
+    expect: "^0$"
+
+dependencies: []      # [C0, C1] — contract ids that must be .done before this runs
+
+retry: 3              # max retries on failure (each attempt fires primary again)
+estimated_hours: 4    # rough estimate for scheduling
+
+notes: |
+  额外说明、已知风险、可选跳过条件。
+  例如：若 orders.jsonl 不存在则 acceptance 第 1 条自动 skip。

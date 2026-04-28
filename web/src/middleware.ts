@@ -11,9 +11,26 @@ const intlMiddleware = createIntlMiddleware(routing);
  *   /[locale]/login            — the form itself
  *   /[locale]/c/*              — customer self-service
  *   /[locale]/demo             — design QA page (A2-A5 reference)
+ *   /[locale]/sales/*          — public marketing landing page
  *   /_next/*, /favicon.ico, /manifest.json, /icon-*.png, /sw.js — assets
  */
-const PUBLIC_SEGMENTS = ['/login', '/c', '/demo'];
+const PUBLIC_SEGMENTS = ['/login', '/c', '/demo', '/sales', '/cashier-styles', '/cf'];
+
+/**
+ * Hostname → default landing path. When user lands on the bare apex of a
+ * specialized subdomain (sample/sales) we redirect them to the curated entry
+ * for that domain so external sharing "just works" without remembering
+ * /zh-CN/cf vs /zh-CN/sales.
+ */
+const HOSTNAME_LANDING: Record<string, string> = {
+  'sample.salonosg.com': '/cf',
+  'sales.salonosg.com': '/sales'
+};
+
+function isLocaleRoot(pathname: string): boolean {
+  if (pathname === '/' || pathname === '') return true;
+  return routing.locales.some((l) => pathname === `/${l}` || pathname === `/${l}/`);
+}
 
 function stripLocale(pathname: string): string {
   for (const locale of routing.locales) {
@@ -31,6 +48,19 @@ function isPublic(pathname: string): boolean {
 
 export default function middleware(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
+
+  // 0. Hostname-based landing redirect — sample.salonosg.com → /cf,
+  //    sales.salonosg.com → /sales. Only fires on bare apex / locale root so
+  //    deep links keep working untouched.
+  const host = request.headers.get('host')?.toLowerCase() ?? '';
+  const landing = HOSTNAME_LANDING[host];
+  if (landing && isLocaleRoot(pathname)) {
+    const localeMatch = routing.locales.find(
+      (l) => pathname === `/${l}` || pathname === `/${l}/`
+    );
+    const locale = localeMatch ?? routing.defaultLocale;
+    return NextResponse.redirect(new URL(`/${locale}${landing}`, request.url));
+  }
 
   // 1. Let next-intl resolve locale + rewrite first.
   const intlResponse = intlMiddleware(request);

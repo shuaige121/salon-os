@@ -9,3 +9,8 @@ dist
 *.log
 .DS_Store
 *.tsbuildinfo
+
+# Contract orchestrator runtime state
+contracts/.done/
+contracts/.failed/
+contracts/.logs/
