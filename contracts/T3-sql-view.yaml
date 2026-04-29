@@ -1,0 +1,57 @@
+id: T3a
+title: v_staff_commission_monthly SQL view + read-only API
+type: data
+domain: reporting
+
+delegate:
+  primary: codex
+  primary_skill:
+  reviewer: claude
+  reviewer_prompt: >
+    你审核这个提成测算 SQL view + API contract 时关注：
+    1. SQL view 必须是纯 SQL + 硬编码 6%/10% 系数，绝对不允许 LLM 参与 runtime 金额计算
+    2. 会员消费提成 6%、散客现金/PayNow 提成 10%，逻辑由 CASE WHEN 或 IIF 实现，不走 JS
+    3. v_staff_commission_monthly 按 staff_id + year_month 聚合，含 order_count/base_amount_cents/commission_cents 列
+    4. API endpoint GET /api/reports/commission-preview 仅 SELECT，禁止任何写操作
+    5. API 返回格式：{ data: StaffCommission[], meta: { year_month, generated_at } }
+    6. 类型安全：commission_cents 是 INTEGER，不得出现 FLOAT 或 JS 乘法
+    7. 若 txn_order_items 为空（C0a 未完成），API 返回空数组而非 500
+
+input:
+  - "D1 table txn_order_items（由 C0a 灌入，含 staff_id/amount_cents/customer_type/created_at）"
+  - "D1 database name: sg（wrangler.toml 已配置）"
+  - "提成规则：会员消费 commission = amount_cents * 6 / 100（INTEGER 整除），散客 commission = amount_cents * 10 / 100"
+  - "customer_type 字段值：'member' | 'walk-in'（来自 txn_orders 或 txn_order_items）"
+
+output:
+  - migration/sql/v_staff_commission_monthly.sql  # CREATE VIEW DDL，含注释说明规则来源
+  - apps/api/src/routes/reports/commission-preview.ts  # Hono/CF Worker read-only GET handler
+  - apps/api/src/routes/reports/commission-preview.test.ts  # 单元测试（mock D1）
+
+acceptance:
+  - cmd: >
+      pnpm -F @salon-os/api exec wrangler d1 execute sg --remote
+      --command "SELECT name FROM sqlite_master WHERE type='view' AND name='v_staff_commission_monthly'"
+    expect: "v_staff_commission_monthly"
+  - cmd: >
+      pnpm -F @salon-os/api exec wrangler d1 execute sg --remote
+      --command "SELECT staff_id, year_month, commission_cents FROM v_staff_commission_monthly LIMIT 1"
+    expect: "commission_cents"
+  - cmd: "grep -n 'LLM\\|openai\\|anthropic\\|claude\\|Math\\.round\\|\\*.*0\\.06\\|\\*.*0\\.1' apps/api/src/routes/reports/commission-preview.ts"
+    expect: "^$"   # 禁止 LLM 调用或 JS 浮点提成计算
+    allow_exit: [0, 1]   # grep 无匹配 exit 1 即合规
+  - cmd: "pnpm -F @salon-os/api test -- --testPathPattern commission-preview"
+    expect: "passed"
+
+dependencies: [C0a]
+
+retry: 3
+estimated_hours: 4
+
+notes: |
+  - 严格遵守 LLM 禁止参与 runtime 金融计算规则：提成 = 纯 SQL INTEGER 整除，不经过任何 JS 运算。
+  - SQL view 示例逻辑（参考，不要抄 bug）：
+      commission_cents = SUM(IIF(customer_type='member', amount_cents*6/100, amount_cents*10/100))
+  - year_month 格式 'YYYY-MM'，由 strftime('%Y-%m', created_at) 生成。
+  - API 路由注册到 apps/api/src/index.ts 的 /api/reports/ 路由组（若已有则追加）。
+  - T3-frontend.yaml (id: T3b) 依赖本 contract 完成后再执行前端页面。

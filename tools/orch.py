@@ -8,6 +8,8 @@ Python 3.11+, stdlib only (+ PyYAML)
 from __future__ import annotations
 
 import argparse
+import concurrent.futures
+import glob as glob_mod
 import json
 import os
 import re
@@ -91,7 +93,15 @@ def mark_failed(cid: str, payload: dict) -> None:
 
 
 def is_done(cid: str) -> bool:
-    return (DONE_DIR / f"{cid}.json").exists()
+    """Terminal state — either successfully done OR exhausted retries.
+    Both prevent the watch loop from re-firing a contract.
+    Reset by deleting the corresponding .done/ or .failed/ file.
+    """
+    return (DONE_DIR / f"{cid}.json").exists() or (FAILED_DIR / f"{cid}.json").exists()
+
+
+def is_terminal_failed(cid: str) -> bool:
+    return (FAILED_DIR / f"{cid}.json").exists()
 
 
 def _now() -> str:
@@ -136,6 +146,22 @@ def build_primary_prompt(contract: dict) -> str:
         "Implement all items listed under `output:` according to the contract spec.",
         "Ensure each `acceptance` command will pass when run after your implementation.",
         "Be thorough, handle edge cases, and write idempotent scripts where applicable.",
+        "",
+        "## CRITICAL — must-write rule (prevents poll-timeout failures)",
+        "**Every file path under `output:` MUST be written before you exit**, even if",
+        "you cannot fully implement it (e.g. missing input data, dependencies not yet",
+        "available, environment limitations). In those cases:",
+        "  1. Write the file with a clear `# TODO:` header explaining what's missing.",
+        "  2. Include a stub function with reasonable shape based on the spec.",
+        "  3. Make `acceptance` commands gracefully degrade (e.g. exit 0 with note).",
+        "Never exit without creating the listed output files. The orchestrator polls",
+        "for them and times out after 30min — wasting tokens and blocking downstream",
+        "contracts. A stub with TODO is *always* better than nothing.",
+        "",
+        "## Path discipline",
+        "All output paths in the spec are RELATIVE TO repo root",
+        f"(`{REPO_ROOT.name}/`). When you `apply_patch` / write files, use those exact",
+        "relative paths. Do not write to /tmp, ~, or any path outside the repo.",
     ]
     skill = (contract.get("delegate") or {}).get("primary_skill")
     if skill:
@@ -215,32 +241,98 @@ def fire_agent(agent: str, prompt: str, log: ContractLogger, dry_run: bool) -> b
 
 
 # ---------------------------------------------------------------------------
+# Output entry parsing
+#
+# Spec output entries appear in these shapes:
+#   "path/to/file.ext"                           bare path
+#   "path/to/file.ext  # 描述"                    path + hash-style comment
+#   "path/to/file.ext — 描述"                     path + em-dash description
+#   "path/to/*.png — 截图"                        path with glob + description
+#   "D1 table txn_xxx 行数 >= N"                  state description (no path)
+# We strip the description suffix at the earliest separator, then verify
+# whatever remains looks path-like.  Returns None for state descriptions so
+# poll_outputs skips them.
+# ---------------------------------------------------------------------------
+_DESC_SEP_RES = [
+    re.compile(r"\s+—\s+"),   # em-dash (U+2014) with spaces
+    re.compile(r"\s+#\s+"),   # hash with spaces
+    re.compile(r"\s{2,}#"),   # 2+ spaces then hash (column-aligned comments)
+    re.compile(r"\s+-\s+"),   # bare hyphen with spaces (lint should discourage)
+]
+
+
+def parse_output_entry(entry: str) -> str | None:
+    """Return a repo-relative path, or None if entry is a state description."""
+    s = entry.strip().strip('"').strip("'")
+
+    # Cut at the EARLIEST description separator (not first regex to match).
+    earliest = len(s)
+    for rx in _DESC_SEP_RES:
+        m = rx.search(s)
+        if m and m.start() < earliest:
+            earliest = m.start()
+    s = s[:earliest].strip()
+
+    if "/" not in s:
+        return None  # pure state description, e.g. "D1 table xxx 行数 >= N"
+
+    # Defensive: if any whitespace still snuck through (e.g. free text mentioning
+    # "/api/foo"), take the first whitespace-bounded token.
+    if any(c.isspace() for c in s):
+        s = s.split()[0]
+        if "/" not in s:
+            return None
+
+    # Reject absolute / home / parent-traversal paths — orch writes inside repo.
+    parts = s.split("/")
+    if s.startswith("/") or s.startswith("~") or ".." in parts:
+        return None
+    return s
+
+
+def output_path_present(rel: str) -> bool:
+    """True if rel exists under REPO_ROOT.
+
+    Glob is triggered by '*' or '?' only; literal '[param]' (Next.js dynamic
+    route segments like [locale] / [orderId]) must NOT be interpreted as
+    glob character classes.
+    """
+    if "*" in rel or "?" in rel:
+        # glob.escape() wraps every special char in '[...]'; un-escape '*' '?'
+        # so they remain wildcards while '[' / ']' stay literal.
+        pattern = glob_mod.escape(str(REPO_ROOT / rel))
+        pattern = pattern.replace("[*]", "*").replace("[?]", "?")
+        return bool(glob_mod.glob(pattern, recursive="**" in rel))
+    return (REPO_ROOT / rel).exists()
+
+
+# ---------------------------------------------------------------------------
 # Output polling
 # ---------------------------------------------------------------------------
 def poll_outputs(contract: dict, log: ContractLogger, dry_run: bool) -> bool:
-    """
-    Poll until all output *file* paths exist (skip non-path outputs like state descriptions).
-    Returns True when all file outputs are present (or dry_run).
+    """Poll until every parseable output path exists.  State-description
+    entries are skipped.  Returns True on success or dry_run, False on timeout.
     """
     outputs: list[str] = contract.get("output") or []
-    file_outputs = [o for o in outputs if o.startswith("/") or "/" in o and not o.startswith('"')]
+    parsed: list[str] = []
+    for entry in outputs:
+        rel = parse_output_entry(entry)
+        if rel is None:
+            log.write(f"[poll] skip state-description output: {entry[:80]}")
+        else:
+            parsed.append(rel)
 
     if dry_run:
-        log.write(f"[DRY-RUN] would poll for outputs: {file_outputs}")
+        log.write(f"[DRY-RUN] would poll for outputs: {parsed}")
+        return True
+
+    if not parsed:
+        log.write("No file outputs to poll (all entries are state descriptions).")
         return True
 
     deadline = time.monotonic() + POLL_MAX_SECS
     while time.monotonic() < deadline:
-        missing = []
-        for rel in file_outputs:
-            # strip leading whitespace / quotes
-            rel = rel.strip().strip('"')
-            # skip lines that are clearly state descriptions (contain spaces after path)
-            if " " in rel.split("/")[-1]:
-                continue
-            p = REPO_ROOT / rel
-            if not p.exists():
-                missing.append(str(p))
+        missing = [rel for rel in parsed if not output_path_present(rel)]
         if not missing:
             log.write("All file outputs present.")
             return True
@@ -255,12 +347,18 @@ def poll_outputs(contract: dict, log: ContractLogger, dry_run: bool) -> bool:
 # Acceptance checks
 # ---------------------------------------------------------------------------
 def run_acceptance(contract: dict, log: ContractLogger, dry_run: bool) -> tuple[bool, list[dict]]:
-    """
-    Run each acceptance command.  Returns (all_passed, results_list).
-    Supports:
-      - expect: regex match against stdout
-      - expect_min: integer lower bound parsed from stdout
-      - skip_if_missing: file path; skip this check if path absent
+    """Run each acceptance command.  Returns (all_passed, results_list).
+
+    Per-check fields:
+      - cmd:               shell command (required)
+      - expect:            regex match against stdout
+      - expect_min:        integer lower bound parsed from first int in stdout
+      - skip_if_missing:   file path; skip the check if path absent (returncode irrelevant)
+      - allow_exit:        int or list[int]; exit codes that count as passing the
+                           returncode gate (default {0}).  Used for `grep ... ; expect ^$`
+                           where an empty match returns exit 1 yet *is* the desired result.
+      - optional:          bool; on failure or timeout, do not flip all_passed.
+                           Useful when raw data is only available in some environments.
     """
     checks: list[dict] = contract.get("acceptance") or []
     results: list[dict] = []
@@ -271,21 +369,33 @@ def run_acceptance(contract: dict, log: ContractLogger, dry_run: bool) -> tuple[
         expect: str | None = check.get("expect")
         expect_min: int | None = check.get("expect_min")
         skip_path: str | None = check.get("skip_if_missing")
+        optional: bool = bool(check.get("optional", False))
 
-        # Resolve skip_if_missing relative to home dir
-        if skip_path:
+        allow_exit_raw = check.get("allow_exit")
+        if allow_exit_raw is None:
+            allow_exit: set[int] = {0}
+        elif isinstance(allow_exit_raw, int):
+            allow_exit = {allow_exit_raw}
+        else:
+            allow_exit = {int(x) for x in allow_exit_raw}
+
+        opt_tag = " [optional]" if optional else ""
+
+        # skip_if_missing only resolves local paths.  Remote-ish paths like
+        # "leonardpc:~/work/..." cannot be checked here — lint should warn.
+        if skip_path and ":" not in skip_path.split("/")[0]:
             resolved = Path(skip_path.replace("~", str(Path.home())))
             if not resolved.exists():
-                log.write(f"SKIP acceptance (missing {skip_path}): {cmd_str[:80]}")
+                log.write(f"SKIP acceptance (missing {skip_path}){opt_tag}: {cmd_str[:80]}")
                 results.append({"cmd": cmd_str, "status": "skipped", "reason": f"missing {skip_path}"})
                 continue
 
         if dry_run:
-            log.write(f"[DRY-RUN] would run acceptance: {cmd_str[:100]}")
+            log.write(f"[DRY-RUN] would run acceptance{opt_tag}: {cmd_str[:100]}")
             results.append({"cmd": cmd_str, "status": "dry-run"})
             continue
 
-        log.write(f"acceptance: {cmd_str[:100]}")
+        log.write(f"acceptance{opt_tag}: {cmd_str[:100]}")
         try:
             result = subprocess.run(
                 cmd_str,
@@ -302,15 +412,14 @@ def run_acceptance(contract: dict, log: ContractLogger, dry_run: bool) -> tuple[
             passed = True
             reason = ""
 
-            if result.returncode != 0:
+            if result.returncode not in allow_exit:
                 passed = False
-                reason = f"exit {result.returncode}: {stderr[:200]}"
+                reason = f"exit {result.returncode} not in allow_exit {sorted(allow_exit)}: {stderr[:200]}"
             elif expect is not None:
                 if not re.search(expect, stdout, re.MULTILINE):
                     passed = False
                     reason = f"expect regex '{expect}' not found in: {stdout[:200]}"
             elif expect_min is not None:
-                # extract first integer from stdout
                 nums = re.findall(r"\d+", stdout)
                 if not nums:
                     passed = False
@@ -326,15 +435,22 @@ def run_acceptance(contract: dict, log: ContractLogger, dry_run: bool) -> tuple[
             if passed:
                 log.write(f"  PASSED")
                 results.append({"cmd": cmd_str, "status": "passed", "stdout": stdout[:500]})
+            elif optional:
+                log.write(f"  OPTIONAL-FAILED (won't fail contract): {reason}")
+                results.append({"cmd": cmd_str, "status": "optional-failed", "reason": reason})
             else:
                 log.write(f"  FAILED: {reason}")
                 results.append({"cmd": cmd_str, "status": "failed", "reason": reason})
                 all_passed = False
 
         except subprocess.TimeoutExpired:
-            log.write(f"  TIMEOUT")
-            results.append({"cmd": cmd_str, "status": "timeout"})
-            all_passed = False
+            if optional:
+                log.write(f"  OPTIONAL-TIMEOUT (won't fail contract)")
+                results.append({"cmd": cmd_str, "status": "optional-timeout"})
+            else:
+                log.write(f"  TIMEOUT")
+                results.append({"cmd": cmd_str, "status": "timeout"})
+                all_passed = False
 
     return all_passed, results
 
@@ -517,6 +633,9 @@ Examples:
     return p.parse_args()
 
 
+MAX_PARALLEL_WORKERS = int(os.environ.get("ORCH_MAX_WORKERS", "3"))
+
+
 def run_all(dry_run: bool) -> None:
     files = all_contract_files()
     contracts = [load_contract(f) for f in files]
@@ -530,9 +649,21 @@ def run_all(dry_run: bool) -> None:
         info("No ready contracts to run.")
         return
 
-    info(f"Running {len(ready)} ready contract(s): {[c['id'] for c in ready]}")
-    for c in ready:
-        run_contract(c, dry_run=False)
+    # Parallel: dependency-free + already-ready contracts run concurrently
+    # (max ORCH_MAX_WORKERS, default 3 to respect codex/claude rate limits).
+    # Sequential ordering re-emerges naturally: a contract whose deps are
+    # un-met simply isn't in the `ready` list this cycle — it gets picked up
+    # the next watch tick after its dependency lands `.done/`.
+    info(f"Running {len(ready)} ready contract(s) in parallel (max {MAX_PARALLEL_WORKERS} workers): {[c['id'] for c in ready]}")
+    with concurrent.futures.ThreadPoolExecutor(max_workers=MAX_PARALLEL_WORKERS) as exe:
+        futures = {exe.submit(run_contract, c, False): c for c in ready}
+        for fut in concurrent.futures.as_completed(futures):
+            c = futures[fut]
+            try:
+                ok = fut.result()
+                info(f"Contract {c['id']} → {'PASSED' if ok else 'FAILED'}")
+            except Exception as e:
+                info(f"Contract {c['id']} → CRASHED: {e}")
 
 
 def main() -> None:

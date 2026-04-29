@@ -1,0 +1,60 @@
+id: C0c
+title: prd_products + prd_categories 灌入 D1
+type: data
+domain: d1-migration
+
+delegate:
+  primary: codex
+  primary_skill:
+  reviewer: claude
+  reviewer_prompt: >
+    你审核这个产品/分类数据迁移 contract 时关注：
+    1. inventory_categories.jsonl 解析是否正确生成 prd_categories（id/name/parent_id）
+    2. orders.extension.items 的 sku/product_name 去重后能合理补充 prd_products
+    3. price_cents 必须是 INTEGER（cents），不得 FLOAT；缺失价格置 0 并记日志
+    4. prd_categories 先于 prd_products 插入（FK 顺序）
+    5. shell 脚本幂等：sku 上有 UNIQUE INDEX，重跑无重复
+    6. 若某 jsonl 缺失，products.py 只从另一源提取，不整体失败
+
+input:
+  - "leonardpc:~/work/mrrj-data/inventory_categories.jsonl — 品类树，每行含 id/name/parent_id"
+  - "leonardpc:~/work/mrrj-data/orders.jsonl — 订单，items[].sku + items[].product_name 用于提取产品"
+  - "两个文件均 skip_if_missing；任一存在则执行，两个都缺失则整个 contract skip"
+  - "D1 database name: sg (远程, uuid b1347651-1aa9-433d-9603-031b7f4f351e)（wrangler.toml 已配置）"
+  - "目标表 schema 参考 contracts/C0-foundation.md（prd_categories, prd_products）"
+
+output:
+  - migration/transform/products.py   # 双源解析：inventory_categories.jsonl + orders.extension.items
+  - migration/apply_products.sh       # 幂等灌入：先 categories 后 products
+  - "D1 table prd_categories 行数 >= 1（若任一源文件存在）"
+  - "D1 table prd_products 行数 >= 100（若 orders.jsonl 存在）"
+
+acceptance:
+  - cmd: >
+      pnpm -F @salon-os/api exec wrangler d1 execute sg --remote
+      --command "SELECT COUNT(*) as cnt FROM prd_categories"
+    expect_min: 1
+    skip_if_missing: "~/work/mrrj-data/inventory_categories.jsonl"
+  - cmd: >
+      pnpm -F @salon-os/api exec wrangler d1 execute sg --remote
+      --command "SELECT COUNT(*) as cnt FROM prd_products"
+    expect_min: 100
+    skip_if_missing: "~/work/mrrj-data/orders.jsonl"
+  - cmd: >
+      pnpm -F @salon-os/api exec wrangler d1 execute sg --remote
+      --command "SELECT COUNT(*) as violations FROM prd_products WHERE category_id IS NOT NULL AND category_id NOT IN (SELECT id FROM prd_categories)"
+    expect: "^0$"
+  - cmd: "python3 migration/transform/products.py --validate"
+    expect: "OK"
+
+dependencies: []
+
+retry: 3
+estimated_hours: 5
+
+notes: |
+  - products.py 接受 --categories-input / --orders-input 两个参数，各自独立 skip_if_missing。
+  - orders.jsonl 中 items[].sku 去重后作为 prd_products 来源；若 sku 含分类前缀（如 "HAIR-001"）可解析对应 category。
+  - price_cents 缺失时置 0，写入 migration/.logs/products-price-missing.log。
+  - 幂等：apply_products.sh 先 INSERT OR IGNORE categories，再 INSERT OR IGNORE products（sku UNIQUE）。
+  - acceptance 第 3 条不带 skip_if_missing，始终执行（空表时 COUNT=0 满足 ^0$）。

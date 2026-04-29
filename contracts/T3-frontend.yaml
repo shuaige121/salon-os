@@ -1,0 +1,54 @@
+id: T3b
+title: commission-preview 前端页面 /reports/commission-preview
+type: frontend
+domain: reporting
+
+delegate:
+  primary: claude
+  primary_skill: frontend-design
+  reviewer: codex
+  reviewer_prompt: >
+    Review the commission-preview frontend page for:
+    1. No runtime financial calculations in TSX/JS — all numbers come directly from API response (commission_cents from SQL view)
+    2. Type safety: commission_cents displayed as (value / 100).toFixed(2) display-only, never re-calculated
+    3. i18n keys present in all 3 locales (zh/en/ms) for every user-facing string
+    4. No hardcoded commission rates (6%/10%) in frontend — display only, sourced from API meta if needed
+    5. Loading/empty/error states handled
+    6. Responsive layout works on both desktop and mobile (salon tablet use case)
+
+input:
+  - "API endpoint GET /api/reports/commission-preview（由 T3a/T3-sql-view.yaml 交付）"
+  - "API response shape: { data: Array<{ staff_id, staff_name, year_month, order_count, base_amount_cents, commission_cents }>, meta: { year_month, generated_at } }"
+  - "i18n: apps/web/messages/{zh,en,ms}.json 已有基础 key 结构"
+  - "路由约定: apps/web/src/app/[locale]/(web)/reports/commission-preview/page.tsx"
+
+output:
+  - "apps/web/src/app/[locale]/(web)/reports/commission-preview/page.tsx"
+  - "apps/web/src/app/[locale]/(web)/reports/commission-preview/CommissionTable.tsx"
+  - "apps/web/messages/zh.json — 新增 reports.commission 命名空间 key"
+  - "apps/web/messages/en.json — 新增 reports.commission 命名空间 key"
+  - "apps/web/messages/ms.json — 新增 reports.commission 命名空间 key"
+
+acceptance:
+  - cmd: "test -f apps/web/src/app/\\[locale\\]/\\(web\\)/reports/commission-preview/page.tsx"
+    expect: "^$"   # exit 0 means file exists
+  - cmd: "grep -rn 'commission_cents\\s*\\*\\|\\*.*commission\\|0\\.06\\|0\\.10\\|0\\.1[^0-9]' apps/web/src/app/\\[locale\\]/\\(web\\)/reports/commission-preview/"
+    expect: "^$"   # 禁止前端重算提成
+    allow_exit: [0, 1]   # grep 无匹配 exit 1 即合规
+  - cmd: "node -e \"const zh = require('./apps/web/messages/zh.json'); console.log(zh.reports?.commission ? 'OK' : 'MISSING')\""
+    expect: "OK"
+  - cmd: "pnpm -F @salon-os/web build --filter=commission-preview 2>&1 | tail -5"
+    expect: "(?i)success|compiled|done"
+
+dependencies: [T3a]
+
+retry: 3
+estimated_hours: 4
+
+notes: |
+  - 本 contract 依赖 T3a (T3-sql-view.yaml) 完成，orch 调度时 T3a 必须 .done。
+  - 页面显示：月份选择器 + 员工提成汇总表（姓名/单量/营业额/提成金额）。
+  - 所有金额展示：(commission_cents / 100).toFixed(2) SGD，纯 display，不做再计算。
+  - i18n key 命名空间统一用 reports.commission.* 前缀。
+  - 页面仅 read-only，无表单提交，无写操作。
+  - 若 API 返回空数组，显示"本月暂无数据"占位（i18n key: reports.commission.empty）。

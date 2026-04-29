@@ -1,0 +1,60 @@
+id: C0b
+title: cst_card_types + cst_cards 灌入 D1
+type: data
+domain: d1-migration
+
+delegate:
+  primary: codex
+  primary_skill:
+  reviewer: claude
+  reviewer_prompt: >
+    你审核这个会员卡数据迁移 contract 时关注：
+    1. open_card.jsonl 字段解析是否正确（card_no, card_type, balance_cents, holder 等）
+    2. cst_card_types 是否先于 cst_cards 插入（FK 顺序）
+    3. balance 字段必须是 INTEGER（cents），不得用 FLOAT
+    4. shell 脚本幂等性：重跑不重复插入，card_no 上有 UNIQUE INDEX
+    5. skip_if_missing 路径缺失时 acceptance 正确跳过而不报错
+    6. 行数合理性：若源文件存在，cst_cards >= 35000
+
+input:
+  - "leonardpc:~/work/mrrj-data/open_card.jsonl — 开卡记录，每行一个 JSON 对象，含 card_no/card_type/balance/holder_name/phone"
+  - "假设：leonardpc 可通过 ssh leonardpc 访问；若文件不存在则 acceptance 第 1、2 条自动 skip"
+  - "D1 database name: sg (远程, uuid b1347651-1aa9-433d-9603-031b7f4f351e)（wrangler.toml 已配置）"
+  - "目标表 schema 参考 contracts/C0-foundation.md 或 contracts/C1-foundation.md（cst_card_types, cst_cards）"
+
+output:
+  - migration/transform/cards.py      # 解析 open_card.jsonl → 生成 INSERT SQL（含 card_types 去重+cards 行）
+  - migration/apply_cards.sh          # 调用 wrangler d1 执行灌入，幂等可重跑
+  - "D1 table cst_card_types 至少含源数据中出现的所有卡型（去重后）"
+  - "D1 table cst_cards 行数 >= 35000（若源文件存在）"
+
+acceptance:
+  - cmd: >
+      pnpm -F @salon-os/api exec wrangler d1 execute sg --remote
+      --command "SELECT COUNT(*) as cnt FROM cst_cards"
+    expect_min: 35000
+    skip_if_missing: "~/work/mrrj-data/open_card.jsonl"
+  - cmd: >
+      pnpm -F @salon-os/api exec wrangler d1 execute sg --remote
+      --command "SELECT COUNT(*) as violations FROM cst_cards WHERE card_type_id IS NULL"
+    expect: "^0$"
+    skip_if_missing: "~/work/mrrj-data/open_card.jsonl"
+  - cmd: >
+      pnpm -F @salon-os/api exec wrangler d1 execute sg --remote
+      --command "SELECT COUNT(*) as cnt FROM cst_card_types"
+    expect_min: 1
+  - cmd: "python3 migration/transform/cards.py --validate"
+    expect: "OK"
+
+dependencies: []
+
+retry: 3
+estimated_hours: 5
+
+notes: |
+  - open_card.jsonl 在 leonardpc ~/work/mrrj-data/；若 orch.py 在 macOS 本机跑，需先 rsync。
+  - cards.py 应接受 --input 参数指定路径，默认 ~/work/mrrj-data/open_card.jsonl。
+  - balance 字段来源可能是元（float），转换时乘以 100 取整存为 cents INTEGER。
+  - cst_card_types 先插入（INSERT OR IGNORE），再插 cst_cards，保证 FK 完整性。
+  - acceptance 第 1、2 条带 skip_if_missing：源文件不存在则跳过，不视为失败。
+  - 幂等：apply_cards.sh 支持重跑；card_no 上建 UNIQUE INDEX，用 INSERT OR IGNORE。

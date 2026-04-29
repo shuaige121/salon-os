@@ -1,0 +1,71 @@
+id: C2
+title: POS cashier 完整流程 15 页（cmd-palette 风格）
+type: frontend
+domain: ui-pos
+
+delegate:
+  primary: claude
+  primary_skill: frontend-design
+  reviewer: codex
+  reviewer_prompt: >
+    Review the POS cashier flow for:
+    1. All 15 screens present as separate route/component files under apps/web/src/app/[locale]/(web)/cashier/
+    2. i18n completeness: every user-facing string has keys in zh/en/ms
+    3. No hardcoded commission rates or financial calculations in TSX — amounts come from API/D1 only
+    4. PayNow flow: QR generation is a stub/mock (no real payment gateway call without user approval)
+    5. Member card top-up and deduction: optimistic UI + server confirmation, no client-side balance mutation
+    6. Keyboard shortcuts (cmd-palette style) are accessible and don't conflict with browser defaults
+    7. Playwright E2E tests cover: open order → add item → checkout cash → success screen
+    8. Responsive: works on iPad (1024×768) touch + keyboard
+
+input:
+  - "设计风格：cmd-palette 平衡触摸+键盘（6 风格中最适合收银台场景）"
+  - "i18n: apps/web/messages/{zh,en,ms}.json 已有基础结构"
+  - "路由约定: apps/web/src/app/[locale]/(web)/cashier/*"
+  - "API stubs 可用（真实 D1 接口由其他 contract 交付，此处 mock 即可）"
+  - "Member card schema: cst_cards(card_no, balance_cents, holder_name)（参考 C0b）"
+
+output:
+  - "apps/web/src/app/[locale]/(web)/cashier/page.tsx                    # 收银台首页/开单"
+  - "apps/web/src/app/[locale]/(web)/cashier/new-order/page.tsx          # 新建订单"
+  - "apps/web/src/app/[locale]/(web)/cashier/[orderId]/items/page.tsx    # 加项"
+  - "apps/web/src/app/[locale]/(web)/cashier/[orderId]/edit/page.tsx     # 改单"
+  - "apps/web/src/app/[locale]/(web)/cashier/[orderId]/refund/page.tsx   # 退款"
+  - "apps/web/src/app/[locale]/(web)/cashier/[orderId]/topup/page.tsx    # 充值会员卡"
+  - "apps/web/src/app/[locale]/(web)/cashier/[orderId]/checkout/page.tsx # 结账（现金/PayNow/储值）"
+  - "apps/web/src/app/[locale]/(web)/cashier/[orderId]/paynow/page.tsx   # PayNow QR 等待"
+  - "apps/web/src/app/[locale]/(web)/cashier/[orderId]/success/page.tsx  # 结账成功"
+  - "apps/web/src/components/cashier/CmdPalette.tsx                      # 全局指令面板组件"
+  - "apps/web/src/components/cashier/OrderLine.tsx                       # 订单行组件"
+  - "apps/web/src/components/cashier/PaymentMethod.tsx                   # 支付方式选择"
+  - "apps/web/src/components/cashier/MemberCardBadge.tsx                 # 会员卡余额显示"
+  - "apps/web/messages/zh.json — 新增 cashier.* 命名空间 key（含全部 15 页文案）"
+  - "apps/web/messages/en.json — 新增 cashier.* 命名空间 key"
+  - "apps/web/messages/ms.json — 新增 cashier.* 命名空间 key"
+  - "e2e/cashier-basic.spec.ts — Playwright E2E：开单→加项→现金结账→成功"
+
+acceptance:
+  - cmd: "find apps/web/src/app/\\[locale\\]/\\(web\\)/cashier -name '*.tsx' | wc -l"
+    expect_min: 9   # 至少 9 个 page.tsx（含 index）
+  - cmd: "node -e \"const zh = require('./apps/web/messages/zh.json'); console.log(zh.cashier ? 'OK' : 'MISSING')\""
+    expect: "OK"
+  - cmd: "node -e \"const en = require('./apps/web/messages/en.json'); const ms = require('./apps/web/messages/ms.json'); console.log((en.cashier && ms.cashier) ? 'OK' : 'MISSING')\""
+    expect: "OK"
+  - cmd: "pnpm -F @salon-os/web build 2>&1 | tail -5"
+    expect: "(?i)success|compiled|done"
+  - cmd: "pnpm -F @salon-os/web exec playwright test e2e/cashier-basic.spec.ts --reporter=line 2>&1 | tail -10"
+    expect: "(?i)passed|1 passed"
+
+dependencies: []
+
+retry: 3
+estimated_hours: 16
+
+notes: |
+  - 风格选定：cmd-palette（6 风格中 #3），兼顾触摸屏和键盘操作，适合收银台场景。
+  - 15 页覆盖：开单/加项/改单/退款/充值会员卡/散客现金/PayNow/储值消费 全流程。
+  - PayNow：生成 stub QR（base64 占位），不调真实 Stripe/PayNow gateway，待 T-payment 合约接入。
+  - 会员储值消费：乐观 UI，客户端不计算余额，由 server action 确认后更新。
+  - CmdPalette 组件：Cmd+K 呼出，支持：新开单/查会员/切换支付方式/退出收银 等快捷操作。
+  - Playwright E2E 仅测 happy path（开单→加项→现金结账→成功），不测 PayNow 真实支付。
+  - estimated_hours 较高（16h）因覆盖 15 页 + 组件 + i18n + E2E。

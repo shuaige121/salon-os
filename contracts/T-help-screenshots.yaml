@@ -1,0 +1,59 @@
+id: Th1
+title: Playwright 截图 + help-site .md 占位符替换 + 重新 deploy
+type: docs
+domain: help-site
+
+delegate:
+  primary: claude
+  primary_skill: frontend-design
+  reviewer: codex
+  reviewer_prompt: >
+    Review the help-site screenshot automation for:
+    1. Playwright script correctly navigates sample.salonosg.com for all 6 cashier-styles pages
+    2. Screenshot filenames match the <screenshot: ...> placeholder names in .md files exactly (no missing/extra)
+    3. Sed/replace logic is idempotent — re-running doesn't double-replace already-substituted lines
+    4. All 60 .md files modified have valid Markdown after replacement (no broken image syntax)
+    5. help-site deploy command succeeds (check exit code, not just output)
+    6. No credentials or API keys hardcoded in Playwright scripts
+
+input:
+  - "sample.salonosg.com — 6 风格 cashier-styles demo 站，已部署，Playwright 可直接截图"
+  - "help-site/content/{zh-CN,en}/cashier/*.md — 含 <screenshot: filename> 占位符，约 60 个文件"
+  - "help-site/public/img/ — 截图输出目录（已存在或自动创建）"
+  - "help-site deploy 命令：参考 help-site/package.json 中的 deploy script（通常 pnpm run deploy）"
+  - "Playwright 已安装（pnpm exec playwright --version 可用）"
+
+output:
+  - "e2e/help-screenshots.spec.ts — Playwright 脚本，截全部 6 风格关键页面"
+  - "help-site/public/img/*.png — 截图文件（命名与占位符一致）"
+  - "help-site/content/zh-CN/cashier/*.md — <screenshot: ...> 替换为 ![alt](img/filename.png)"
+  - "help-site/content/en/cashier/*.md — <screenshot: ...> 替换为 ![alt](img/filename.png)"
+  - "scripts/replace-screenshots.sh — 幂等替换脚本（可重跑）"
+
+acceptance:
+  - cmd: "find help-site/public/img -name '*.png' | wc -l"
+    expect_min: 12   # 6 风格 × 至少 2 关键页面
+  - cmd: "grep -r '<screenshot:' help-site/content/ | wc -l"
+    expect: "^0$"    # 所有占位符必须全部替换完毕
+  - cmd: >-
+      find help-site/content -name '*.md' -exec grep -l '!\[' {} \; | wc -l
+    expect_min: 30   # 至少 30 个 .md 含替换后的图片引用
+  - cmd: "cd help-site && pnpm run build 2>&1 | tail -5"
+    expect: "(?i)success|built|done|generated"
+  - cmd: "bash scripts/replace-screenshots.sh --dry-run 2>&1 | grep -c 'already replaced\\|no-op'"
+    expect_min: 1    # 幂等验证：重跑时报告 already replaced
+
+dependencies: []
+
+retry: 3
+estimated_hours: 8
+
+notes: |
+  - Playwright 脚本截图目标：sample.salonosg.com/cashier-styles/[style-1..6] 各关键页面。
+  - 6 风格包括：cmd-palette / minimal / card-grid / list-view / split-panel / full-screen。
+  - 截图命名约定：cashier-{style}-{page}.png，与 .md 占位符中的 filename 一致。
+  - replace-screenshots.sh 使用 sed 替换，替换前先检查是否已替换（idempotent）。
+  - help-site deploy 命令从 help-site/package.json scripts.deploy 读取，不硬编码。
+  - 若 sample.salonosg.com 某风格页面 404，截空白页并记录 warning，不整体失败。
+  - 60 个 .md 文件估算：zh-CN/cashier/ ~30 + en/cashier/ ~30；acceptance 用 grep_min 30。
+  - deploy 后用 curl -I https://help.salonosg.com 验证 200（可选，不放入 acceptance 以避免 DNS 延迟）。
