@@ -33,10 +33,12 @@ acceptance:
       pnpm -F @salon-os/api exec wrangler d1 execute sg --remote
       --command "SELECT name FROM sqlite_master WHERE type='view' AND name='v_staff_commission_monthly'"
     expect: "v_staff_commission_monthly"
+    optional: true   # 需 wrangler CLOUDFLARE_API_TOKEN；leonardpc 离线环境跳过
   - cmd: >
       pnpm -F @salon-os/api exec wrangler d1 execute sg --remote
       --command "SELECT staff_id, year_month, commission_cents FROM v_staff_commission_monthly LIMIT 1"
     expect: "commission_cents"
+    optional: true   # 同上：D1 离线时跳过
   - cmd: "grep -n 'LLM\\|openai\\|anthropic\\|claude\\|Math\\.round\\|\\*.*0\\.06\\|\\*.*0\\.1' apps/api/src/routes/reports/commission-preview.ts"
     expect: "^$"   # 禁止 LLM 调用或 JS 浮点提成计算
     allow_exit: [0, 1]   # grep 无匹配 exit 1 即合规
