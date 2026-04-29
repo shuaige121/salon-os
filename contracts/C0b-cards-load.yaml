@@ -43,6 +43,7 @@ acceptance:
       pnpm -F @salon-os/api exec wrangler d1 execute sg --remote
       --command "SELECT COUNT(*) as cnt FROM cst_card_types"
     expect_min: 1
+    optional: true   # 需 wrangler CLOUDFLARE_API_TOKEN；leonardpc 离线环境跳过
   - cmd: "python3 migration/transform/cards.py --validate"
     expect: "OK"
 

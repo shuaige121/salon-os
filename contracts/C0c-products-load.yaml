@@ -44,6 +44,7 @@ acceptance:
       pnpm -F @salon-os/api exec wrangler d1 execute sg --remote
       --command "SELECT COUNT(*) as violations FROM prd_products WHERE category_id IS NOT NULL AND category_id NOT IN (SELECT id FROM prd_categories)"
     expect: "^0$"
+    optional: true   # 需 wrangler CLOUDFLARE_API_TOKEN；leonardpc 离线环境跳过
   - cmd: "python3 migration/transform/products.py --validate"
     expect: "OK"
 
