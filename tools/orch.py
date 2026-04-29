@@ -204,11 +204,20 @@ def fire_agent(agent: str, prompt: str, log: ContractLogger, dry_run: bool) -> b
     """
     Fire claude --print or codex exec with the given prompt.
     Returns True if the subprocess exited 0.
+
+    Note on codex sandboxing: orch runs in headless, externally-sandboxed
+    environments (tmux on leonardpc, CI workers).  codex's default
+    `workspace-write` mode tries to bwrap the shell + file writes, which fails
+    on hosts without unprivileged user-namespace permissions
+    ('bwrap: loopback: Failed RTM_NEWADDR: Operation not permitted'), causing
+    codex to exit cleanly without producing any output files.  We pass
+    `--dangerously-bypass-approvals-and-sandbox` to skip bwrap entirely; this
+    is the same flag the user's CLAUDE.md aliases as `co`.
     """
     if agent == "claude":
         cmd = ["claude", "--print", prompt]
     elif agent == "codex":
-        cmd = ["codex", "exec", prompt]
+        cmd = ["codex", "--dangerously-bypass-approvals-and-sandbox", "exec", prompt]
     else:
         log.write(f"ERROR: unknown agent '{agent}'")
         return False
@@ -475,7 +484,9 @@ def run_reviewer(contract: dict, acceptance_results: list[dict], log: ContractLo
     if reviewer == "claude":
         cmd = ["claude", "--print", prompt]
     elif reviewer == "codex":
-        cmd = ["codex", "exec", prompt]
+        # Same sandbox-bypass requirement as fire_agent — codex's default
+        # workspace-write mode fails inside externally-sandboxed hosts.
+        cmd = ["codex", "--dangerously-bypass-approvals-and-sandbox", "exec", prompt]
     else:
         log.write(f"ERROR: unknown reviewer '{reviewer}'")
         return False
