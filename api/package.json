@@ -13,7 +13,7 @@
     "d1:apply:lean": "bash db/apply-lean-remote.sh"
   },
   "dependencies": {
-    "hono": "^4.6.17"
+    "hono": "^4.12.18"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20260401.0",
