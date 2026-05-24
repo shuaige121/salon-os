@@ -213,7 +213,7 @@ export default async function SalesLayout({ children, params }: Props) {
 
   return (
     <div
-      className="min-h-screen bg-background text-foreground antialiased"
+      className="min-h-screen antialiased"
       data-surface="public"
       data-page="sales"
     >

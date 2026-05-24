@@ -178,3 +178,51 @@
     font-variant-numeric: tabular-nums;
   }
 }
+
+/* ── 6. Marketing site (/sales) — "Engineered Light" scope ─────────────────
+ * salonosg.com landing. Deliberately NOT the Claude app theme: monochrome
+ * ink-on-white, hairline grid, mono technical labels, one cobalt accent used
+ * surgically. Scoped to [data-page='sales'] so the operational app (cashier,
+ * dashboard, reports) keeps its cinnamon/cream Claude theme untouched.
+ *
+ * Why explicit hex/oklch instead of the shadcn bridge: the marketing page
+ * must read identically regardless of the app's light/dark token state, so it
+ * pins its own neutrals and never inherits cinnamon or Fraunces italic.
+ */
+[data-page='sales'] {
+  --mk-bg:           #ffffff;
+  --mk-bg-soft:      #fafafa;                 /* alt sections / window chrome */
+  --mk-ink:          #0a0a0a;                 /* near-black — headings, buttons */
+  --mk-ink-soft:     #404040;                 /* strong body */
+  --mk-muted:        #737373;                 /* secondary text */
+  --mk-line:         #e7e7e7;                 /* hairline rule */
+  --mk-line-strong:  #d4d4d4;                 /* stronger rule / outline btn */
+  --mk-accent:       oklch(0.52 0.182 262);   /* cobalt — links, key data, marks */
+  --mk-accent-ink:   oklch(0.46 0.182 262);   /* accent text on white (AA) */
+  --mk-accent-soft:  oklch(0.52 0.182 262 / 0.07);
+  --mk-accent-line:  oklch(0.52 0.182 262 / 0.28);
+
+  --mk-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --mk-mono: var(--font-geist-mono), ui-monospace, 'SF Mono', 'JetBrains Mono', monospace;
+
+  background-color: var(--mk-bg);
+  color: var(--mk-ink);
+  font-family: var(--mk-sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* Geist Mono for eyebrows, technical labels, money, order numbers. */
+[data-page='sales'] .mk-mono {
+  font-family: var(--mk-mono);
+  font-feature-settings: 'tnum' 1, 'ss01' 1;
+}
+[data-page='sales'] .mk-tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Cobalt selection — small "designed" detail that AI templates skip. */
+[data-page='sales'] ::selection {
+  background: var(--mk-accent);
+  color: #fff;
+}
