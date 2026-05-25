@@ -26,9 +26,11 @@ import { jwtVerify } from 'jose';
 export type VerifiedJwtPayload = {
   sub: string;
   role: string;
+  lean_role?: string;
   name: string;
   login_name: string;
   storeId: string | null;
+  storeIds: string[];
   entityIds: string[];
   /**
    * C8-D — when `'password-change'` the token is a short-lived (5 min)
@@ -38,6 +40,7 @@ export type VerifiedJwtPayload = {
    * tokens.
    */
   purpose?: 'password-change';
+  sessionVersion?: number;
   iat: number;
   exp: number;
 };
@@ -98,6 +101,12 @@ export async function verifyJwt(
     const storeIdRaw = (payload as { storeId?: unknown }).storeId;
     const storeId: string | null =
       typeof storeIdRaw === 'string' && storeIdRaw.length > 0 ? storeIdRaw : null;
+    const storeIdsRaw = (payload as { storeIds?: unknown }).storeIds;
+    const storeIds = Array.isArray(storeIdsRaw)
+      ? storeIdsRaw.filter((v): v is string => typeof v === 'string' && v.length > 0)
+      : storeId
+        ? [storeId]
+        : [];
 
     const entityIdsRaw = (payload as { entityIds?: unknown }).entityIds;
     const entityIds: string[] = Array.isArray(entityIdsRaw)
@@ -112,15 +121,22 @@ export async function verifyJwt(
     const purposeRaw = (payload as { purpose?: unknown }).purpose;
     const purpose: VerifiedJwtPayload['purpose'] =
       purposeRaw === 'password-change' ? 'password-change' : undefined;
+    const leanRoleRaw = (payload as { lean_role?: unknown }).lean_role;
+    const lean_role = typeof leanRoleRaw === 'string' ? leanRoleRaw : undefined;
+    const sessionVersionRaw = (payload as { sessionVersion?: unknown }).sessionVersion;
+    const sessionVersion = typeof sessionVersionRaw === 'number' ? sessionVersionRaw : undefined;
 
     return {
       sub: payload.sub,
       role,
+      lean_role,
       name,
       login_name,
       storeId,
+      storeIds,
       entityIds,
       purpose,
+      sessionVersion,
       iat: payload.iat,
       exp: payload.exp
     };

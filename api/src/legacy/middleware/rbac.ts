@@ -3,13 +3,9 @@
  *
  * Exports `requirePermission(key)` — a Hono middleware that:
  *
- *   1. Resolves the caller identity from, in order of precedence:
- *        (a) the Next.js-forwarded headers `x-user-id` / `x-user-role` /
- *            `x-user-store-id` / `x-user-entity-ids`. These are set by
- *            `web/src/middleware.ts` after it verifies the JWT cookie.
- *            This is the normal in-app call path.
- *        (b) a Bearer JWT directly (CLI tooling, service-to-service, curl).
- *            Verified via `verifyJwt(…, env.JWT_SECRET)`.
+ *   1. Resolves the caller identity from a Bearer JWT or the HttpOnly
+ *      session cookie. The API worker does not trust client-supplied
+ *      `x-user-*` headers because those are forgeable on direct requests.
  *      Either source populates `c.set('user', …)` with the full JWT-shaped
  *      payload so downstream handlers can read scope without re-parsing.
  *
@@ -26,10 +22,8 @@
  *      On success the next handler runs and can `c.get('user')`.
  *
  * Design notes:
- *   - We intentionally do NOT reach into the DB from this middleware. The
- *     JWT already carries role + scope; if a role is revoked after token
- *     issue the user is still valid until exp. C8-C will add KV-backed
- *     revocation checks on top.
+ *   - This legacy middleware is no longer mounted by `api/src/index.ts`;
+ *     the lean API performs DB-backed status/session checks in its guard.
  *   - The factory returns a FRESH middleware per call so the permission key
  *     is captured in closure — avoids a global registry / stringly-typed
  *     route table. D1-D5 will import this file and wire middleware per
@@ -199,8 +193,6 @@ export async function resolveUser(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   c: Context<any>
 ): Promise<JwtPayload | null> {
-  const fromHeaders = payloadFromHeaders(c);
-  if (fromHeaders) return fromHeaders;
   const fromBearer = await payloadFromBearer(c);
   if (fromBearer) return fromBearer;
   return await payloadFromCookie(c);

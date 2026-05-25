@@ -271,6 +271,7 @@ export default async function middleware(request: NextRequest) {
   //    into our new Response, or forward request headers when intl returned
   //    a pass-through.
   const storeHeader = payload.storeId ?? '';
+  const storeIdsHeader = payload.storeIds.join(',');
   const entityIdsHeader = payload.entityIds.join(',');
   const scopeSummary = `role:${payload.role};store:${storeHeader};entities:${entityIdsHeader}`;
   // P5-A2 — encode to avoid header byte-value restrictions (Chinese display
@@ -281,7 +282,9 @@ export default async function middleware(request: NextRequest) {
   requestHeaders.set('x-user-id', payload.sub);
   requestHeaders.set('x-user-role', payload.role);
   requestHeaders.set('x-user-store-id', storeHeader);
+  requestHeaders.set('x-user-store-ids', storeIdsHeader);
   requestHeaders.set('x-user-entity-ids', entityIdsHeader);
+  if (payload.lean_role) requestHeaders.set('x-user-lean-role', payload.lean_role);
   requestHeaders.set('x-user-scope', scopeSummary);
   if (nameHeader) requestHeaders.set('x-user-name', nameHeader);
   // C8-D — propagate purpose so API-side rbac middleware can also reject
@@ -296,7 +299,9 @@ export default async function middleware(request: NextRequest) {
   intlResponse.headers.set('x-user-id', payload.sub);
   intlResponse.headers.set('x-user-role', payload.role);
   intlResponse.headers.set('x-user-store-id', storeHeader);
+  intlResponse.headers.set('x-user-store-ids', storeIdsHeader);
   intlResponse.headers.set('x-user-entity-ids', entityIdsHeader);
+  if (payload.lean_role) intlResponse.headers.set('x-user-lean-role', payload.lean_role);
   intlResponse.headers.set('x-user-scope', scopeSummary);
   if (nameHeader) intlResponse.headers.set('x-user-name', nameHeader);
   if (payload.purpose) {

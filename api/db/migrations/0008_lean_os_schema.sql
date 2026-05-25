@@ -283,6 +283,7 @@ CREATE TABLE IF NOT EXISTS users (
   email TEXT COLLATE NOCASE,
   password_hash TEXT NOT NULL,
   password_changed_at TEXT,
+  session_version INTEGER NOT NULL DEFAULT 0,
   status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'locked', 'disabled')),
   failed_login_count INTEGER NOT NULL DEFAULT 0,
   locked_until TEXT,

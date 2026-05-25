@@ -15,6 +15,7 @@ export type SessionUser = {
   loginName: string;
   storeIds: string[];
   entityIds: string[];
+  sessionVersion: number;
 };
 
 const ALL_ROLES = [
@@ -33,6 +34,22 @@ const ROLE_ALIASES: Record<string, string> = {
   manager: "store_manager"
 };
 
+const GLOBAL_STORE_ROLES = new Set(["owner"]);
+const LOGIN_FAILURE_LIMIT = 10;
+const LOGIN_LOCK_SECONDS = 5 * 60;
+const LOGIN_RATE_LIMIT_SECONDS = 5 * 60;
+const LOGIN_RATE_LIMIT_MAX = 10;
+const MIN_PASSWORD_LENGTH = 10;
+const FORBIDDEN_PASSWORDS = new Set(["000000", "123456", "12345678", "password", "Password123"]);
+
+type StoreScope = { all: true; ids: [] } | { all: false; ids: string[] };
+
+type CacheLike = {
+  get?: (key: string) => Promise<string | null>;
+  put?: (key: string, value: string, options?: { expirationTtl?: number }) => Promise<void>;
+  delete?: (key: string) => Promise<void>;
+};
+
 function nowIso(): string {
   return new Date().toISOString();
 }
@@ -41,9 +58,77 @@ function newId(prefix: string): string {
   return `${prefix}_${crypto.randomUUID()}`;
 }
 
+function randomTemporaryPassword(): string {
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%";
+  const bytes = new Uint8Array(18);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (byte) => alphabet[byte % alphabet.length]).join("");
+}
+
 function normalizeRole(role: string | null | undefined): string {
   if (!role) return "";
   return ROLE_ALIASES[role] ?? role;
+}
+
+function normalizeStoreIds(ids: Array<string | null | undefined>): string[] {
+  return Array.from(
+    new Set(
+      ids
+        .filter((id): id is string => typeof id === "string")
+        .map((id) => id.trim())
+        .filter(Boolean)
+    )
+  ).sort();
+}
+
+function primaryStoreId(ids: string[]): string | null {
+  return ids[0] ?? null;
+}
+
+function isGlobalStoreUser(user: SessionUser): boolean {
+  return GLOBAL_STORE_ROLES.has(user.role);
+}
+
+function requestedStoreId(c: Ctx): string | null {
+  return c.req.query("store_id") ?? c.req.query("storeId") ?? null;
+}
+
+function scopeForStore(user: SessionUser, storeId: string | null): StoreScope | Response {
+  if (isGlobalStoreUser(user)) {
+    return storeId ? { all: false, ids: [storeId] } : { all: true, ids: [] };
+  }
+  if (storeId) {
+    return user.storeIds.includes(storeId)
+      ? { all: false, ids: [storeId] }
+      : new Response(JSON.stringify({ ok: false, error: "SCOPE_MISMATCH" }), {
+        status: 403,
+        headers: { "content-type": "application/json" }
+      });
+  }
+  if (user.storeIds.length > 0) return { all: false, ids: user.storeIds };
+  return new Response(JSON.stringify({ ok: false, error: "STORE_SCOPE_REQUIRED" }), {
+    status: 403,
+    headers: { "content-type": "application/json" }
+  });
+}
+
+function storeScopeSql(scope: StoreScope, column: string): { sql: string; values: string[] } {
+  if (scope.all) return { sql: "", values: [] };
+  if (scope.ids.length === 0) return { sql: " AND 1 = 0", values: [] };
+  return { sql: ` AND ${column} IN (${scope.ids.map(() => "?").join(", ")})`, values: scope.ids };
+}
+
+function passwordPolicyError(password: string, loginName?: string | null): string | null {
+  if (password.length < MIN_PASSWORD_LENGTH) return "PASSWORD_TOO_SHORT";
+  if (FORBIDDEN_PASSWORDS.has(password)) return "PASSWORD_TOO_WEAK";
+  if (loginName && password.toLowerCase().includes(loginName.toLowerCase())) return "PASSWORD_CONTAINS_LOGIN";
+  const classes = [
+    /[a-z]/.test(password),
+    /[A-Z]/.test(password),
+    /\d/.test(password),
+    /[^A-Za-z0-9]/.test(password)
+  ].filter(Boolean).length;
+  return classes >= 3 ? null : "PASSWORD_COMPLEXITY_REQUIRED";
 }
 
 function toWebRole(role: string | null | undefined): string {
@@ -168,6 +253,52 @@ async function all<T extends Row>(c: Ctx, sql: string, ...values: unknown[]): Pr
   return res.results ?? [];
 }
 
+function cache(c: Ctx): CacheLike {
+  return c.env.CACHE as unknown as CacheLike;
+}
+
+function clientIp(c: Ctx): string {
+  return (
+    c.req.header("cf-connecting-ip") ??
+    c.req.header("x-forwarded-for")?.split(",")[0]?.trim() ??
+    "unknown"
+  );
+}
+
+function loginRateKey(loginName: string, ip: string): string {
+  const login = loginName.toLowerCase().replace(/[^a-z0-9._@+-]/g, "_").slice(0, 80);
+  const addr = ip.replace(/[^a-zA-Z0-9:._-]/g, "_").slice(0, 80);
+  return `lean:auth:login:${login}:${addr}`;
+}
+
+async function readLoginFailures(c: Ctx, key: string): Promise<number> {
+  try {
+    const raw = await cache(c).get?.(key);
+    const count = raw ? Number(raw) : 0;
+    return Number.isFinite(count) ? count : 0;
+  } catch {
+    return 0;
+  }
+}
+
+async function bumpLoginFailures(c: Ctx, key: string): Promise<number> {
+  const next = (await readLoginFailures(c, key)) + 1;
+  try {
+    await cache(c).put?.(key, String(next), { expirationTtl: LOGIN_RATE_LIMIT_SECONDS });
+  } catch {
+    /* D1 account lockout remains the authoritative fallback. */
+  }
+  return next;
+}
+
+async function clearLoginFailures(c: Ctx, key: string): Promise<void> {
+  try {
+    await cache(c).delete?.(key);
+  } catch {
+    /* ignore */
+  }
+}
+
 function readCookie(header: string | undefined, name: string): string | null {
   if (!header) return null;
   for (const part of header.split(";")) {
@@ -185,19 +316,6 @@ function readCookie(header: string | undefined, name: string): string | null {
 }
 
 async function resolveUser(c: Ctx): Promise<SessionUser | null> {
-  const headerId = c.req.header("x-user-id");
-  const headerRole = normalizeRole(c.req.header("x-user-role"));
-  if (headerId && headerRole) {
-    return {
-      id: headerId,
-      role: headerRole,
-      name: c.req.header("x-user-name") ?? "",
-      loginName: c.req.header("x-user-login-name") ?? "",
-      storeIds: splitCsv(c.req.header("x-user-store-ids") ?? c.req.header("x-user-store-id")),
-      entityIds: splitCsv(c.req.header("x-user-entity-ids"))
-    };
-  }
-
   const secret = c.env.JWT_SECRET;
   if (!secret) return null;
   const auth = c.req.header("authorization") ?? "";
@@ -207,13 +325,28 @@ async function resolveUser(c: Ctx): Promise<SessionUser | null> {
   if (!token) return null;
   const payload = await verifyJwt(token, secret);
   if (!payload) return null;
+  const row = await first<{
+    id: string;
+    login_name: string;
+    display_name: string;
+    status: string;
+    session_version: number;
+  }>(
+    c,
+    "SELECT id, login_name, display_name, status, session_version FROM users WHERE id = ?",
+    payload.sub
+  );
+  if (!row || row.status !== "active") return null;
+  if (Number(payload.sessionVersion) !== Number(row.session_version)) return null;
+  const storeIds = normalizeStoreIds([...(payload.storeIds ?? []), payload.storeId]);
   return {
-    id: payload.sub,
-    role: normalizeRole(payload.role),
-    name: payload.name,
-    loginName: payload.login_name,
-    storeIds: payload.storeId ? [payload.storeId] : [],
-    entityIds: payload.entityIds ?? []
+    id: row.id,
+    role: normalizeRole(payload.lean_role ?? payload.role),
+    name: row.display_name || payload.name,
+    loginName: row.login_name || payload.login_name,
+    storeIds,
+    entityIds: payload.entityIds ?? [],
+    sessionVersion: Number(row.session_version)
   };
 }
 
@@ -238,7 +371,9 @@ async function guard(c: Ctx, roles: string[]): Promise<SessionUser | Response> {
 }
 
 function storeAllowed(user: SessionUser, storeId: string | null): boolean {
-  return user.role === "owner" || !storeId || user.storeIds.length === 0 || user.storeIds.includes(storeId);
+  if (isGlobalStoreUser(user)) return true;
+  if (!storeId) return false;
+  return user.storeIds.includes(storeId);
 }
 
 async function audit(
@@ -395,6 +530,12 @@ function registerAuth(app: App): void {
     const loginName = str(body, "login_name");
     const password = str(body, "password");
     if (!loginName || !password) return jsonError(c, 422, "LOGIN_NAME_AND_PASSWORD_REQUIRED");
+    const rateKey = loginRateKey(loginName, clientIp(c));
+    const currentFailures = await readLoginFailures(c, rateKey);
+    if (currentFailures >= LOGIN_RATE_LIMIT_MAX) {
+      c.header("Retry-After", String(LOGIN_RATE_LIMIT_SECONDS));
+      return jsonError(c, 429, "TOO_MANY_ATTEMPTS");
+    }
     const user = await first<{
       id: string;
       login_name: string;
@@ -402,24 +543,59 @@ function registerAuth(app: App): void {
       password_hash: string;
       status: string;
       password_changed_at: string | null;
+      session_version: number;
+      failed_login_count: number;
+      locked_until: string | null;
     }>(
       c,
-      "SELECT id, login_name, display_name, password_hash, status, password_changed_at FROM users WHERE login_name = ?",
+      `SELECT id, login_name, display_name, password_hash, status,
+              password_changed_at, session_version, failed_login_count, locked_until
+       FROM users WHERE login_name = ?`,
       loginName
     );
-    if (!user || user.status !== "active") return jsonError(c, 401, "INVALID_LOGIN");
+    if (!user) {
+      await bumpLoginFailures(c, rateKey);
+      return jsonError(c, 401, "INVALID_LOGIN");
+    }
+    if (user.status !== "active") return jsonError(c, 401, "INVALID_LOGIN");
+    if (user.locked_until && Date.parse(user.locked_until) > Date.now()) {
+      c.header("Retry-After", String(Math.max(1, Math.ceil((Date.parse(user.locked_until) - Date.now()) / 1000))));
+      return jsonError(c, 429, "ACCOUNT_LOCKED");
+    }
     const ok = await verifyPassword(password, user.password_hash);
     if (!ok) {
+      const failures = Number(user.failed_login_count) + 1;
+      const lockedUntil =
+        failures >= LOGIN_FAILURE_LIMIT
+          ? new Date(Date.now() + LOGIN_LOCK_SECONDS * 1000).toISOString()
+          : null;
       await c.env.DB.prepare(
-        "UPDATE users SET failed_login_count = failed_login_count + 1, updated_at = ? WHERE id = ?"
+        "UPDATE users SET failed_login_count = ?, locked_until = ?, updated_at = ? WHERE id = ?"
       )
-        .bind(nowIso(), user.id)
+        .bind(failures, lockedUntil, nowIso(), user.id)
         .run();
+      const rateFailures = await bumpLoginFailures(c, rateKey);
+      if (lockedUntil || rateFailures >= LOGIN_RATE_LIMIT_MAX) {
+        c.header("Retry-After", String(LOGIN_LOCK_SECONDS));
+        return jsonError(c, 429, "TOO_MANY_ATTEMPTS");
+      }
       return jsonError(c, 401, "INVALID_LOGIN");
     }
     const roles = await all<{ role: string; scope_type: string; scope_id: string | null }>(
       c,
-      "SELECT role, scope_type, scope_id FROM user_roles WHERE user_id = ? AND (expires_at IS NULL OR expires_at > ?)",
+      `SELECT role, scope_type, scope_id
+       FROM user_roles
+       WHERE user_id = ? AND (expires_at IS NULL OR expires_at > ?)
+       ORDER BY CASE role
+         WHEN 'owner' THEN 100
+         WHEN 'area_manager' THEN 80
+         WHEN 'store_manager' THEN 70
+         WHEN 'payroll_admin' THEN 60
+         WHEN 'accountant' THEN 50
+         WHEN 'cashier' THEN 40
+         WHEN 'staff' THEN 10
+         ELSE 0
+       END DESC`,
       user.id,
       nowIso()
     );
@@ -430,6 +606,7 @@ function registerAuth(app: App): void {
       "SELECT store_id FROM user_store_access WHERE user_id = ?",
       user.id
     );
+    const storeIds = normalizeStoreIds(storeAccess.map((row) => row.store_id));
     const entityIds = roles
       .filter((row) => row.scope_type === "entity" && row.scope_id)
       .map((row) => row.scope_id as string);
@@ -437,10 +614,13 @@ function registerAuth(app: App): void {
     const payload: JwtPayload = {
       sub: user.id,
       role: webRole,
+      lean_role: role,
       name: user.display_name,
       login_name: user.login_name,
-      storeId: storeAccess[0]?.store_id ?? null,
+      storeId: primaryStoreId(storeIds),
+      storeIds,
       entityIds,
+      sessionVersion: Number(user.session_version),
       iat,
       exp: iat + 60 * 60 * 12
     };
@@ -452,14 +632,16 @@ function registerAuth(app: App): void {
     )
       .bind(nowIso(), nowIso(), user.id)
       .run();
+    await clearLoginFailures(c, rateKey);
     c.header("set-cookie", sessionCookie(c, token, 60 * 60 * 12));
     c.set("user", {
       id: user.id,
       role,
       name: user.display_name,
       loginName: user.login_name,
-      storeIds: storeAccess.map((row) => row.store_id),
-      entityIds
+      storeIds,
+      entityIds,
+      sessionVersion: Number(user.session_version)
     });
     await audit(c, {
       action: "auth.login_success",
@@ -476,7 +658,8 @@ function registerAuth(app: App): void {
         role: webRole,
         name: user.display_name,
         login_name: user.login_name,
-        storeId: storeAccess[0]?.store_id ?? null,
+        storeId: primaryStoreId(storeIds),
+        storeIds,
         entityIds
       },
       store_access: storeAccess,
@@ -498,7 +681,8 @@ function registerAuth(app: App): void {
         role: toWebRole(user.role),
         name: user.name,
         login_name: user.loginName,
-        storeId: user.storeIds[0] ?? null,
+        storeId: primaryStoreId(user.storeIds),
+        storeIds: user.storeIds,
         entityIds: user.entityIds
       }
     });
@@ -515,15 +699,28 @@ function registerAuth(app: App): void {
     const next = str(body, "new_password") ?? str(body, "newPassword");
     const confirm = str(body, "confirm_password") ?? str(body, "confirmPassword") ?? next;
     if (!current || !next || next !== confirm) return jsonError(c, 422, "PASSWORD_CONFIRMATION_FAILED");
-    const row = await first<{ password_hash: string }>(c, "SELECT password_hash FROM users WHERE id = ?", user.id);
+    const policyError = passwordPolicyError(next, user.loginName);
+    if (policyError) return jsonError(c, 422, policyError);
+    const row = await first<{ password_hash: string; session_version: number }>(
+      c,
+      "SELECT password_hash, session_version FROM users WHERE id = ?",
+      user.id
+    );
     if (!row || !(await verifyPassword(current, row.password_hash))) {
       return jsonError(c, 403, "CURRENT_PASSWORD_INVALID");
     }
+    if (await verifyPassword(next, row.password_hash)) return jsonError(c, 422, "PASSWORD_REUSE_FORBIDDEN");
     const passwordHash = await hashPassword(next);
-    await patchRow(c, "users", user.id, {
-      password_hash: passwordHash,
-      password_changed_at: nowIso()
-    });
+    const changedAt = nowIso();
+    const nextSessionVersion = Number(row.session_version) + 1;
+    await c.env.DB.prepare(
+      `UPDATE users
+       SET password_hash = ?, password_changed_at = ?, session_version = ?,
+           failed_login_count = 0, locked_until = NULL, updated_at = ?
+       WHERE id = ?`
+    )
+      .bind(passwordHash, changedAt, nextSessionVersion, changedAt, user.id)
+      .run();
     const iat = Math.floor(Date.now() / 1000);
     const secret = c.env.JWT_SECRET;
     if (secret) {
@@ -531,10 +728,13 @@ function registerAuth(app: App): void {
         {
           sub: user.id,
           role: toWebRole(user.role),
+          lean_role: user.role,
           name: user.name,
           login_name: user.loginName,
-          storeId: user.storeIds[0] ?? null,
+          storeId: primaryStoreId(user.storeIds),
+          storeIds: user.storeIds,
           entityIds: user.entityIds,
+          sessionVersion: nextSessionVersion,
           iat,
           exp: iat + 60 * 60 * 12
         },
@@ -543,7 +743,7 @@ function registerAuth(app: App): void {
       c.header("set-cookie", sessionCookie(c, token, 60 * 60 * 12));
     }
     await audit(c, { action: "auth.password_changed", subjectType: "user", subjectId: user.id });
-    return c.json({ ok: true, password_changed_at: nowIso() });
+    return c.json({ ok: true, password_changed_at: changedAt });
   };
 
   app.post("/api/auth/change-password", handleChangePassword);
@@ -563,53 +763,51 @@ function registerDashboard(app: App): void {
     const user = await guard(c, ["owner", "area_manager", "store_manager", "payroll_admin", "accountant"]);
     if (user instanceof Response) return user;
     const requestedStoreId = c.req.query("storeId") ?? null;
-    if (!storeAllowed(user, requestedStoreId)) return jsonError(c, 403, "STORE_FORBIDDEN");
-    const storeId = requestedStoreId || (user.role === "store_manager" ? user.storeIds[0] ?? null : null);
-    const orderWhere = storeId ? " AND store_id = ?" : "";
-    const customerWhere = storeId ? " AND home_store_id = ?" : "";
-    const orderBind = storeId ? [storeId] : [];
-    const customerBind = storeId ? [storeId] : [];
+    const scope = scopeForStore(user, requestedStoreId);
+    if (scope instanceof Response) return scope;
+    const orderScope = storeScopeSql(scope, "store_id");
+    const customerScope = storeScopeSql(scope, "home_store_id");
     const membersTotal = await first<{ n: number }>(
       c,
-      `SELECT COUNT(*) AS n FROM customers WHERE status = 'active'${customerWhere}`,
-      ...customerBind
+      `SELECT COUNT(*) AS n FROM customers WHERE status = 'active'${customerScope.sql}`,
+      ...customerScope.values
     );
     const membersActive30d = await first<{ n: number }>(
       c,
       `SELECT COUNT(*) AS n FROM customers
         WHERE status = 'active'
-          AND updated_at >= datetime('now', '-30 days')${customerWhere}`,
-      ...customerBind
+          AND updated_at >= datetime('now', '-30 days')${customerScope.sql}`,
+      ...customerScope.values
     );
     const ordersToday = await first<{ n: number }>(
       c,
       `SELECT COUNT(*) AS n FROM orders
         WHERE business_date = date('now', '+8 hours')
-          AND status IN ('closed', 'unpaid')${orderWhere}`,
-      ...orderBind
+          AND status IN ('closed', 'unpaid')${orderScope.sql}`,
+      ...orderScope.values
     );
     const ordersThisMonth = await first<{ n: number }>(
       c,
       `SELECT COUNT(*) AS n FROM orders
         WHERE business_date >= date('now', '+8 hours', 'start of month')
           AND business_date <= date('now', '+8 hours')
-          AND status IN ('closed', 'unpaid')${orderWhere}`,
-      ...orderBind
+          AND status IN ('closed', 'unpaid')${orderScope.sql}`,
+      ...orderScope.values
     );
     const revenueToday = await first<{ n: number }>(
       c,
       `SELECT COALESCE(SUM(total_cents), 0) AS n FROM orders
         WHERE business_date = date('now', '+8 hours')
-          AND status = 'closed'${orderWhere}`,
-      ...orderBind
+          AND status = 'closed'${orderScope.sql}`,
+      ...orderScope.values
     );
     const revenueThisMonth = await first<{ n: number }>(
       c,
       `SELECT COALESCE(SUM(total_cents), 0) AS n FROM orders
         WHERE business_date >= date('now', '+8 hours', 'start of month')
           AND business_date <= date('now', '+8 hours')
-          AND status = 'closed'${orderWhere}`,
-      ...orderBind
+          AND status = 'closed'${orderScope.sql}`,
+      ...orderScope.values
     );
     return c.json({
       members_total: membersTotal?.n ?? 0,
@@ -644,40 +842,42 @@ function registerDashboard(app: App): void {
     const user = await guard(c, ALL_ROLES);
     if (user instanceof Response) return user;
     const date = c.req.query("date") ?? new Date().toISOString().slice(0, 10);
-    const storeId = c.req.query("store_id") ?? user.storeIds[0] ?? null;
-    if (!storeAllowed(user, storeId)) return jsonError(c, 403, "SCOPE_MISMATCH");
-    const storeWhere = storeId ? "store_id = ?" : "1 = 1";
-    const values = storeId ? [storeId] : [];
+    const scope = scopeForStore(user, requestedStoreId(c));
+    if (scope instanceof Response) return scope;
+    const storeClause = scope.all
+      ? { sql: "1 = 1", values: [] as string[] }
+      : { sql: `store_id IN (${scope.ids.map(() => "?").join(", ")})`, values: scope.ids };
     const sales = await first<{ total: number; paid: number }>(
       c,
       `SELECT COALESCE(SUM(total_cents), 0) AS total, COALESCE(SUM(paid_cents), 0) AS paid
-       FROM orders WHERE ${storeWhere} AND business_date = ? AND status != 'voided'`,
-      ...values,
+       FROM orders WHERE ${storeClause.sql} AND business_date = ? AND status != 'voided'`,
+      ...storeClause.values,
       date
     );
     const appointments = await first<{ count: number }>(
       c,
-      `SELECT COUNT(*) AS count FROM appointments WHERE ${storeWhere} AND start_at >= ? AND start_at < ?`,
-      ...values,
+      `SELECT COUNT(*) AS count FROM appointments WHERE ${storeClause.sql} AND start_at >= ? AND start_at < ?`,
+      ...storeClause.values,
       `${date}T00:00:00.000Z`,
       `${date}T23:59:59.999Z`
     );
     const unpaid = await first<{ count: number }>(
       c,
-      `SELECT COUNT(*) AS count FROM orders WHERE ${storeWhere} AND business_date = ? AND balance_due_cents > 0`,
-      ...values,
+      `SELECT COUNT(*) AS count FROM orders WHERE ${storeClause.sql} AND business_date = ? AND balance_due_cents > 0`,
+      ...storeClause.values,
       date
     );
     const missingClock = await first<{ count: number }>(
       c,
-      `SELECT COUNT(*) AS count FROM attendance_days WHERE ${storeWhere} AND work_date = ? AND status = 'incomplete'`,
-      ...values,
+      `SELECT COUNT(*) AS count FROM attendance_days WHERE ${storeClause.sql} AND work_date = ? AND status = 'incomplete'`,
+      ...storeClause.values,
       date
     );
     return c.json({
       ok: true,
       date,
-      store_id: storeId,
+      store_id: scope.all ? null : primaryStoreId(scope.ids),
+      store_ids: scope.all ? null : scope.ids,
       appointments_today: appointments?.count ?? 0,
       sales_today_cents: sales?.total ?? 0,
       paid_today_cents: sales?.paid ?? 0,
@@ -691,17 +891,17 @@ function registerAppointments(app: App): void {
   app.get("/api/appointments", async (c) => {
     const user = await guard(c, ["owner", "area_manager", "store_manager", "cashier", "staff"]);
     if (user instanceof Response) return user;
-    const storeId = c.req.query("store_id") ?? user.storeIds[0] ?? null;
-    if (!storeAllowed(user, storeId)) return jsonError(c, 403, "SCOPE_MISMATCH");
+    const scope = scopeForStore(user, requestedStoreId(c));
+    if (scope instanceof Response) return scope;
+    const storeScope = storeScopeSql(scope, "a.store_id");
     const rows = await all<Row>(
       c,
       `SELECT a.*, c.display_name AS customer_name
        FROM appointments a
        LEFT JOIN customers c ON c.id = a.customer_id
-       WHERE (? IS NULL OR a.store_id = ?)
+       WHERE 1 = 1${storeScope.sql}
        ORDER BY a.start_at ASC LIMIT 500`,
-      storeId,
-      storeId
+      ...storeScope.values
     );
     return c.json({ ok: true, appointments: rows });
   });
@@ -709,7 +909,7 @@ function registerAppointments(app: App): void {
   app.get("/api/appointments/availability", async (c) => {
     const user = await guard(c, ["owner", "area_manager", "store_manager", "cashier"]);
     if (user instanceof Response) return user;
-    const storeId = c.req.query("store_id") ?? user.storeIds[0] ?? null;
+    const storeId = c.req.query("store_id") ?? primaryStoreId(user.storeIds);
     const staffId = c.req.query("staff_id") ?? null;
     const startAt = c.req.query("start_at") ?? null;
     const duration = Number(c.req.query("duration_minutes") ?? 60);
@@ -745,7 +945,7 @@ function registerAppointments(app: App): void {
     const user = await guard(c, ["owner", "area_manager", "store_manager", "cashier"]);
     if (user instanceof Response) return user;
     const body = await readBody(c);
-    const storeId = str(body, "store_id") ?? user.storeIds[0] ?? null;
+    const storeId = str(body, "store_id") ?? primaryStoreId(user.storeIds);
     const startAt = str(body, "start_at");
     const services = arr(body, "services") as Record<string, unknown>[];
     if (!storeId || !startAt || services.length === 0) return jsonError(c, 422, "STORE_START_SERVICES_REQUIRED");
@@ -855,16 +1055,16 @@ function registerOrders(app: App): void {
   app.get("/api/orders", async (c) => {
     const user = await guard(c, ["owner", "area_manager", "store_manager", "cashier", "accountant"]);
     if (user instanceof Response) return user;
-    const storeId = c.req.query("store_id") ?? user.storeIds[0] ?? null;
-    if (!storeAllowed(user, storeId)) return jsonError(c, 403, "SCOPE_MISMATCH");
+    const scope = scopeForStore(user, requestedStoreId(c));
+    if (scope instanceof Response) return scope;
+    const storeScope = storeScopeSql(scope, "o.store_id");
     const rows = await all<Row>(
       c,
       `SELECT o.*, c.display_name AS customer_name
        FROM orders o LEFT JOIN customers c ON c.id = o.customer_id
-       WHERE (? IS NULL OR o.store_id = ?)
+       WHERE 1 = 1${storeScope.sql}
        ORDER BY o.business_date DESC, o.opened_at DESC LIMIT 500`,
-      storeId,
-      storeId
+      ...storeScope.values
     );
     return c.json({ ok: true, orders: rows });
   });
@@ -873,7 +1073,7 @@ function registerOrders(app: App): void {
     const user = await guard(c, ["owner", "area_manager", "store_manager", "cashier"]);
     if (user instanceof Response) return user;
     const body = await readBody(c);
-    const storeId = str(body, "store_id") ?? user.storeIds[0] ?? null;
+    const storeId = str(body, "store_id") ?? primaryStoreId(user.storeIds);
     if (!storeId || !storeAllowed(user, storeId)) return jsonError(c, 403, "SCOPE_MISMATCH");
     const store = await first<{ entity_id: string }>(c, "SELECT entity_id FROM stores WHERE id = ?", storeId);
     if (!store) return jsonError(c, 422, "STORE_NOT_FOUND");
@@ -1134,15 +1334,19 @@ function registerCustomers(app: App): void {
     const user = await guard(c, ["owner", "area_manager", "store_manager", "cashier"]);
     if (user instanceof Response) return user;
     const q = `%${c.req.query("q") ?? ""}%`;
+    const scope = scopeForStore(user, requestedStoreId(c));
+    if (scope instanceof Response) return scope;
+    const storeScope = storeScopeSql(scope, "c.home_store_id");
     const rows = await all<Row>(
       c,
       `SELECT c.*,
               COALESCE((SELECT SUM(balance_cents) FROM member_cards mc WHERE mc.customer_id = c.id), 0) AS card_balance_cents
        FROM customers c
-       WHERE c.display_name LIKE ? OR c.phone_e164 LIKE ?
+       WHERE (c.display_name LIKE ? OR c.phone_e164 LIKE ?)${storeScope.sql}
        ORDER BY c.updated_at DESC LIMIT 300`,
       q,
-      q
+      q,
+      ...storeScope.values
     );
     return c.json({ ok: true, customers: rows });
   });
@@ -1151,6 +1355,8 @@ function registerCustomers(app: App): void {
     const user = await guard(c, ["owner", "area_manager", "store_manager", "cashier"]);
     if (user instanceof Response) return user;
     const body = await readBody(c);
+    const homeStoreId = str(body, "home_store_id") ?? primaryStoreId(user.storeIds);
+    if (!homeStoreId || !storeAllowed(user, homeStoreId)) return jsonError(c, 403, "SCOPE_MISMATCH");
     const id = newId("cust");
     const row = await insertRow(c, "customers", {
       id,
@@ -1159,7 +1365,7 @@ function registerCustomers(app: App): void {
       email: str(body, "email"),
       birthday: str(body, "birthday"),
       preferred_language: str(body, "preferred_language"),
-      home_store_id: str(body, "home_store_id") ?? user.storeIds[0] ?? null,
+      home_store_id: homeStoreId,
       source: strDefault(body, "source", "manual"),
       marketing_consent: bool01(body, "marketing_consent"),
       notes: str(body, "notes"),
@@ -1174,9 +1380,12 @@ function registerCustomers(app: App): void {
     const user = await guard(c, ["owner", "area_manager", "store_manager", "cashier"]);
     if (user instanceof Response) return user;
     const id = c.req.param("id");
+    const customer = await first<Row>(c, "SELECT * FROM customers WHERE id = ?", id);
+    if (!customer) return jsonError(c, 404, "NOT_FOUND");
+    if (!storeAllowed(user, customer.home_store_id as string | null)) return jsonError(c, 403, "SCOPE_MISMATCH");
     return c.json({
       ok: true,
-      customer: await first<Row>(c, "SELECT * FROM customers WHERE id = ?", id),
+      customer,
       notes: await all<Row>(c, "SELECT * FROM customer_notes WHERE customer_id = ? ORDER BY created_at DESC", id),
       appointments: await all<Row>(c, "SELECT * FROM appointments WHERE customer_id = ? ORDER BY start_at DESC LIMIT 100", id),
       orders: await all<Row>(c, "SELECT * FROM orders WHERE customer_id = ? ORDER BY business_date DESC LIMIT 100", id),
@@ -1191,18 +1400,22 @@ function registerCustomers(app: App): void {
     const id = c.req.param("id");
     const oldRow = await first<Row>(c, "SELECT * FROM customers WHERE id = ?", id);
     if (!oldRow) return jsonError(c, 404, "NOT_FOUND");
+    if (!storeAllowed(user, oldRow.home_store_id as string | null)) return jsonError(c, 403, "SCOPE_MISMATCH");
     const body = await readBody(c);
+    const nextHomeStoreId = str(body, "home_store_id");
+    if (nextHomeStoreId && !storeAllowed(user, nextHomeStoreId)) return jsonError(c, 403, "SCOPE_MISMATCH");
     await patchRow(c, "customers", id, {
       display_name: str(body, "display_name") ?? undefined,
       phone_e164: str(body, "phone_e164") ?? undefined,
       email: str(body, "email") ?? undefined,
       birthday: str(body, "birthday") ?? undefined,
       preferred_language: str(body, "preferred_language") ?? undefined,
+      home_store_id: nextHomeStoreId ?? undefined,
       marketing_consent: body["marketing_consent"] === undefined ? undefined : bool01(body, "marketing_consent"),
       notes: str(body, "notes") ?? undefined
     });
     const newRow = await first<Row>(c, "SELECT * FROM customers WHERE id = ?", id);
-    await audit(c, { action: "customer.update_sensitive", subjectType: "customer", subjectId: id, oldJson: oldRow, newJson: newRow });
+    await audit(c, { action: "customer.update_sensitive", subjectType: "customer", subjectId: id, storeId: oldRow.home_store_id as string | null, oldJson: oldRow, newJson: newRow });
     return c.json({ ok: true, customer: newRow });
   });
 
@@ -1226,17 +1439,60 @@ function registerCustomers(app: App): void {
   });
 }
 
+function staffScopeSql(scope: StoreScope): { sql: string; values: string[] } {
+  if (scope.all) return { sql: "", values: [] };
+  const placeholders = scope.ids.map(() => "?").join(", ");
+  return {
+    sql: ` AND (s.primary_store_id IN (${placeholders})
+      OR EXISTS (
+        SELECT 1 FROM staff_store_assignments ssa
+        WHERE ssa.staff_id = s.id AND ssa.store_id IN (${placeholders})
+          AND (ssa.effective_to IS NULL OR ssa.effective_to >= date('now'))
+      ))`,
+    values: [...scope.ids, ...scope.ids]
+  };
+}
+
+async function staffAllowed(c: Ctx, user: SessionUser, staffId: string): Promise<boolean> {
+  if (isGlobalStoreUser(user)) return true;
+  if (user.storeIds.length === 0) return false;
+  const placeholders = user.storeIds.map(() => "?").join(", ");
+  const row = await first<{ id: string }>(
+    c,
+    `SELECT s.id
+     FROM staff s
+     WHERE s.id = ?
+       AND (s.primary_store_id IN (${placeholders})
+         OR EXISTS (
+           SELECT 1 FROM staff_store_assignments ssa
+           WHERE ssa.staff_id = s.id AND ssa.store_id IN (${placeholders})
+             AND (ssa.effective_to IS NULL OR ssa.effective_to >= date('now'))
+         ))
+     LIMIT 1`,
+    staffId,
+    ...user.storeIds,
+    ...user.storeIds
+  );
+  return !!row;
+}
+
 function registerStaffAttendance(app: App): void {
   app.get("/api/staff", async (c) => {
     const user = await guard(c, ["owner", "area_manager", "store_manager", "payroll_admin", "accountant"]);
     if (user instanceof Response) return user;
+    const scope = scopeForStore(user, requestedStoreId(c));
+    if (scope instanceof Response) return scope;
+    const staffScope = staffScopeSql(scope);
     const rows = await all<Row>(
       c,
       `SELECT s.*, wp.pass_type, wp.expires_at AS pass_expires_at, et.cpf_status
        FROM staff s
        LEFT JOIN staff_work_passes wp ON wp.staff_id = s.id AND wp.mom_status = 'active'
        LEFT JOIN staff_employment_terms et ON et.staff_id = s.id AND (et.effective_to IS NULL OR et.effective_to >= date('now'))
+       WHERE 1 = 1${staffScope.sql}
        ORDER BY s.status, s.preferred_name LIMIT 500`
+      ,
+      ...staffScope.values
     );
     return c.json({ ok: true, staff: rows });
   });
@@ -1245,6 +1501,8 @@ function registerStaffAttendance(app: App): void {
     const user = await guard(c, ["owner", "area_manager", "payroll_admin"]);
     if (user instanceof Response) return user;
     const body = await readBody(c);
+    const primaryStore = str(body, "primary_store_id") ?? primaryStoreId(user.storeIds);
+    if (!primaryStore || !storeAllowed(user, primaryStore)) return jsonError(c, 403, "SCOPE_MISMATCH");
     const id = newId("staff");
     const row = await insertRow(c, "staff", {
       id,
@@ -1254,7 +1512,7 @@ function registerStaffAttendance(app: App): void {
       nationality: strDefault(body, "nationality", "SG"),
       residency_status: strDefault(body, "residency_status", "citizen"),
       phone_e164: str(body, "phone_e164"),
-      primary_store_id: str(body, "primary_store_id") ?? user.storeIds[0] ?? null,
+      primary_store_id: primaryStore,
       status: "active",
       joined_at: str(body, "joined_at") ?? new Date().toISOString().slice(0, 10),
       created_at: nowIso(),
@@ -1279,6 +1537,7 @@ function registerStaffAttendance(app: App): void {
     const user = await guard(c, ["owner", "area_manager", "store_manager", "payroll_admin", "accountant", "staff"]);
     if (user instanceof Response) return user;
     const id = c.req.param("id");
+    if (!(await staffAllowed(c, user, id))) return jsonError(c, 403, "SCOPE_MISMATCH");
     return c.json({
       ok: true,
       staff: await first<Row>(c, "SELECT * FROM staff WHERE id = ?", id),
@@ -1297,6 +1556,7 @@ function registerStaffAttendance(app: App): void {
     const id = c.req.param("id");
     const oldRow = await first<Row>(c, "SELECT * FROM staff WHERE id = ?", id);
     if (!oldRow) return jsonError(c, 404, "NOT_FOUND");
+    if (!(await staffAllowed(c, user, id))) return jsonError(c, 403, "SCOPE_MISMATCH");
     const body = await readBody(c);
     await patchRow(c, "staff", id, {
       preferred_name: str(body, "preferred_name") ?? undefined,
@@ -1313,6 +1573,7 @@ function registerStaffAttendance(app: App): void {
   app.post("/api/staff/:id/terms", async (c) => {
     const user = await guard(c, ["owner", "payroll_admin"]);
     if (user instanceof Response) return user;
+    if (!(await staffAllowed(c, user, c.req.param("id")))) return jsonError(c, 403, "SCOPE_MISMATCH");
     const body = await readBody(c);
     const id = newId("term");
     const row = await insertRow(c, "staff_employment_terms", {
@@ -1340,6 +1601,7 @@ function registerStaffAttendance(app: App): void {
   app.post("/api/staff/:id/work-passes", async (c) => {
     const user = await guard(c, ["owner", "payroll_admin"]);
     if (user instanceof Response) return user;
+    if (!(await staffAllowed(c, user, c.req.param("id")))) return jsonError(c, 403, "SCOPE_MISMATCH");
     const body = await readBody(c);
     const id = newId("pass");
     const row = await insertRow(c, "staff_work_passes", {
@@ -1365,13 +1627,13 @@ function registerStaffAttendance(app: App): void {
   app.get("/api/attendance", async (c) => {
     const user = await guard(c, ["owner", "area_manager", "store_manager", "payroll_admin", "staff"]);
     if (user instanceof Response) return user;
-    const storeId = c.req.query("store_id") ?? user.storeIds[0] ?? null;
-    if (!storeAllowed(user, storeId)) return jsonError(c, 403, "SCOPE_MISMATCH");
+    const scope = scopeForStore(user, requestedStoreId(c));
+    if (scope instanceof Response) return scope;
+    const storeScope = storeScopeSql(scope, "store_id");
     const rows = await all<Row>(
       c,
-      "SELECT * FROM attendance_days WHERE (? IS NULL OR store_id = ?) ORDER BY work_date DESC LIMIT 500",
-      storeId,
-      storeId
+      `SELECT * FROM attendance_days WHERE 1 = 1${storeScope.sql} ORDER BY work_date DESC LIMIT 500`,
+      ...storeScope.values
     );
     return c.json({ ok: true, attendance_days: rows });
   });
@@ -1381,7 +1643,7 @@ function registerStaffAttendance(app: App): void {
     if (user instanceof Response) return user;
     const body = await readBody(c);
     const staffId = str(body, "staff_id") ?? (await first<{ staff_id: string }>(c, "SELECT staff_id FROM users WHERE id = ?", user.id))?.staff_id;
-    const storeId = str(body, "store_id") ?? user.storeIds[0] ?? null;
+    const storeId = str(body, "store_id") ?? primaryStoreId(user.storeIds);
     const eventType = strDefault(body, "event_type", "clock_in");
     if (!staffId || !storeId || !storeAllowed(user, storeId)) return jsonError(c, 403, "SCOPE_MISMATCH");
     const eventAt = str(body, "event_at") ?? nowIso();
@@ -1417,6 +1679,7 @@ function registerStaffAttendance(app: App): void {
     const storeId = str(body, "store_id");
     const eventAt = str(body, "event_at") ?? nowIso();
     if (!staffId || !storeId) return jsonError(c, 422, "STAFF_STORE_REQUIRED");
+    if (!storeAllowed(user, storeId) || !(await staffAllowed(c, user, staffId))) return jsonError(c, 403, "SCOPE_MISMATCH");
     await insertRow(c, "attendance_logs", {
       id: newId("attlog"),
       staff_id: staffId,
@@ -1437,6 +1700,13 @@ function registerStaffAttendance(app: App): void {
     const body = await readBody(c);
     const id = str(body, "attendance_day_id");
     if (!id) return jsonError(c, 422, "ATTENDANCE_DAY_REQUIRED");
+    const day = await first<{ staff_id: string; store_id: string }>(
+      c,
+      "SELECT staff_id, store_id FROM attendance_days WHERE id = ?",
+      id
+    );
+    if (!day) return jsonError(c, 404, "NOT_FOUND");
+    if (!storeAllowed(user, day.store_id) || !(await staffAllowed(c, user, day.staff_id))) return jsonError(c, 403, "SCOPE_MISMATCH");
     await patchRow(c, "attendance_days", id, {
       ot_minutes: body["ot_minutes"] === undefined ? undefined : int(body, "ot_minutes"),
       unpaid_minutes: body["unpaid_minutes"] === undefined ? undefined : int(body, "unpaid_minutes"),
@@ -2065,7 +2335,12 @@ function registerReportsSettings(app: App): void {
     if (user instanceof Response) return user;
     const body = await readBody(c);
     const id = newId("usr");
-    const password = str(body, "password") ?? "000000";
+    const providedPassword = str(body, "password");
+    if (providedPassword) {
+      const policyError = passwordPolicyError(providedPassword, str(body, "login_name"));
+      if (policyError) return jsonError(c, 422, policyError);
+    }
+    const password = providedPassword ?? randomTemporaryPassword();
     const row = await insertRow(c, "users", {
       id,
       login_name: str(body, "login_name"),
@@ -2073,6 +2348,8 @@ function registerReportsSettings(app: App): void {
       phone_e164: str(body, "phone_e164"),
       email: str(body, "email"),
       password_hash: await hashPassword(password),
+      password_changed_at: null,
+      session_version: 0,
       status: "active",
       staff_id: str(body, "staff_id"),
       created_at: nowIso(),
@@ -2092,15 +2369,74 @@ function registerReportsSettings(app: App): void {
       }
     }
     await audit(c, { action: "auth.role_changed", subjectType: "user", subjectId: id, newJson: row });
-    return c.json({ ok: true, user: row }, 201);
+    return c.json({
+      ok: true,
+      user: await first<Row>(
+        c,
+        "SELECT id, login_name, display_name, phone_e164, email, status, staff_id, created_at, updated_at FROM users WHERE id = ?",
+        id
+      ),
+      temporary_password: password,
+      must_change_password: true
+    }, 201);
   });
-  app.patch("/api/users/:id", async (c) => createOrUpdateSimple(c, "users", "auth.role_changed", "user", ["owner"], c.req.param("id")));
+  app.patch("/api/users/:id", async (c) => {
+    const user = await guard(c, ["owner"]);
+    if (user instanceof Response) return user;
+    const id = c.req.param("id");
+    const oldRow = await first<Row>(c, "SELECT * FROM users WHERE id = ?", id);
+    if (!oldRow) return jsonError(c, 404, "NOT_FOUND");
+    const body = await readBody(c);
+    const forbidden = ["password", "password_hash", "password_changed_at", "session_version", "failed_login_count", "locked_until"];
+    if (forbidden.some((key) => Object.prototype.hasOwnProperty.call(body, key))) {
+      return jsonError(c, 422, "PASSWORD_FIELDS_FORBIDDEN");
+    }
+    const nextStatus = str(body, "status");
+    if (nextStatus && !["active", "locked", "disabled"].includes(nextStatus)) {
+      return jsonError(c, 422, "INVALID_STATUS");
+    }
+    const patch: Record<string, unknown> = {
+      login_name: str(body, "login_name") ?? undefined,
+      display_name: str(body, "display_name") ?? undefined,
+      phone_e164: str(body, "phone_e164") ?? undefined,
+      email: str(body, "email") ?? undefined,
+      status: nextStatus ?? undefined,
+      staff_id: str(body, "staff_id") ?? undefined
+    };
+    if (nextStatus && nextStatus !== oldRow.status) {
+      patch.session_version = Number(oldRow.session_version ?? 0) + 1;
+    }
+    await patchRow(c, "users", id, patch);
+    const newRow = await first<Row>(
+      c,
+      "SELECT id, login_name, display_name, phone_e164, email, status, last_login_at, staff_id, created_at, updated_at FROM users WHERE id = ?",
+      id
+    );
+    await audit(c, { action: "auth.user_updated", subjectType: "user", subjectId: id, oldJson: oldRow, newJson: newRow });
+    return c.json({ ok: true, user: newRow });
+  });
   app.post("/api/users/:id/reset-password", async (c) => {
     const user = await guard(c, ["owner"]);
     if (user instanceof Response) return user;
-    await patchRow(c, "users", c.req.param("id"), { password_hash: await hashPassword("000000"), password_changed_at: null });
-    await audit(c, { action: "auth.password_reset", subjectType: "user", subjectId: c.req.param("id") });
-    return c.json({ ok: true, temporary_password_notice: "Reset to 000000; user must change on next login." });
+    const id = c.req.param("id");
+    const existing = await first<{ id: string; session_version: number }>(
+      c,
+      "SELECT id, session_version FROM users WHERE id = ?",
+      id
+    );
+    if (!existing) return jsonError(c, 404, "NOT_FOUND");
+    const temporaryPassword = randomTemporaryPassword();
+    await c.env.DB.prepare(
+      `UPDATE users
+       SET password_hash = ?, password_changed_at = NULL,
+           failed_login_count = 0, locked_until = NULL,
+           session_version = ?, updated_at = ?
+       WHERE id = ?`
+    )
+      .bind(await hashPassword(temporaryPassword), Number(existing.session_version) + 1, nowIso(), id)
+      .run();
+    await audit(c, { action: "auth.password_reset", subjectType: "user", subjectId: id });
+    return c.json({ ok: true, temporary_password: temporaryPassword, must_change_password: true });
   });
 
   app.get("/api/catalog", async (c) => {
@@ -2145,8 +2481,9 @@ function registerReportsSettings(app: App): void {
 async function reportRevenue(c: Ctx, kind: "daily" | "revenue") {
   const user = await guard(c, ["owner", "area_manager", "store_manager", "accountant"]);
   if (user instanceof Response) return user;
-  const storeId = c.req.query("store_id") ?? user.storeIds[0] ?? null;
-  if (!storeAllowed(user, storeId)) return jsonError(c, 403, "SCOPE_MISMATCH");
+  const scope = scopeForStore(user, requestedStoreId(c));
+  if (scope instanceof Response) return scope;
+  const storeScope = storeScopeSql(scope, "o.store_id");
   const rows = await all<Row>(
     c,
     `SELECT o.business_date, o.store_id,
@@ -2157,11 +2494,10 @@ async function reportRevenue(c: Ctx, kind: "daily" | "revenue") {
             COALESCE(SUM(o.gst_cents), 0) AS gst_cents,
             COALESCE(SUM(o.paid_cents), 0) AS paid_cents
      FROM orders o
-     WHERE (? IS NULL OR o.store_id = ?) AND o.status != 'voided'
+     WHERE o.status != 'voided'${storeScope.sql}
      GROUP BY o.business_date, o.store_id
      ORDER BY o.business_date DESC LIMIT 500`,
-    storeId,
-    storeId
+    ...storeScope.values
   );
   return c.json({ ok: true, report: kind, rows });
 }

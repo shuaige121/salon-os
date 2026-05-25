@@ -74,13 +74,10 @@ function makeEnv(db: any) {
   };
 }
 
-function ownerHeaders() {
+function ownerHeaders(cookie: string) {
   return {
     "content-type": "application/json",
-    "x-user-id": "usr_owner",
-    "x-user-role": "owner",
-    "x-user-store-ids": "store_hq",
-    "x-user-entity-ids": "ent_main"
+    cookie
   };
 }
 
@@ -108,12 +105,14 @@ describe("Lean OS API smoke", () => {
     expect(loginBody.ok).toBe(true);
     expect(loginBody.role).toBe("boss");
     expect(loginBody.lean_role).toBe("owner");
+    const cookie = login.headers.get("set-cookie")?.split(";")[0] ?? "";
+    expect(cookie).toMatch(/^salon_os_session=/);
 
     const customer = await app.request(
       "/api/customers",
       {
         method: "POST",
-        headers: ownerHeaders(),
+        headers: ownerHeaders(cookie),
         body: JSON.stringify({
           display_name: "Alice Tan",
           phone_e164: "+6590000000",
@@ -130,7 +129,7 @@ describe("Lean OS API smoke", () => {
       "/api/appointments",
       {
         method: "POST",
-        headers: ownerHeaders(),
+        headers: ownerHeaders(cookie),
         body: JSON.stringify({
           store_id: "store_hq",
           customer_id: customerBody.customer.id,
@@ -154,7 +153,7 @@ describe("Lean OS API smoke", () => {
       "/api/orders",
       {
         method: "POST",
-        headers: ownerHeaders(),
+        headers: ownerHeaders(cookie),
         body: JSON.stringify({
           store_id: "store_hq",
           customer_id: customerBody.customer.id,
@@ -183,7 +182,7 @@ describe("Lean OS API smoke", () => {
       `/api/orders/${orderBody.order.id}/payments`,
       {
         method: "POST",
-        headers: ownerHeaders(),
+        headers: ownerHeaders(cookie),
         body: JSON.stringify({
           payment_method_id: "pay_cash",
           amount_cents: 3000
@@ -195,7 +194,7 @@ describe("Lean OS API smoke", () => {
 
     const close = await app.request(
       `/api/orders/${orderBody.order.id}/close`,
-      { method: "POST", headers: ownerHeaders() },
+      { method: "POST", headers: ownerHeaders(cookie) },
       env
     );
     expect(close.status).toBe(200);
@@ -205,7 +204,7 @@ describe("Lean OS API smoke", () => {
 
     const report = await app.request(
       "/api/reports/revenue?store_id=store_hq",
-      { headers: ownerHeaders() },
+      { headers: ownerHeaders(cookie) },
       env
     );
     expect(report.status).toBe(200);

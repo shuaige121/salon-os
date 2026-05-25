@@ -5,6 +5,12 @@ const ENC = new TextEncoder();
 export type JwtPayload = {
   sub: string; // userId
   role: string;
+  /**
+   * Canonical lean API role. `role` is kept as the web-facing alias
+   * (`boss` / `finance` / `manager` / `staff`), while this preserves
+   * distinctions such as `area_manager` vs `store_manager`.
+   */
+  lean_role?: string;
   name: string;
   login_name: string;
   /**
@@ -13,6 +19,11 @@ export type JwtPayload = {
    * store, or for customer-class tokens. `string` for managers / staff.
    */
   storeId: string | null;
+  /**
+   * Full store scope for multi-store users. `storeId` remains the primary
+   * store for older web callers, but API authorization must read this list.
+   */
+  storeIds?: string[];
   /**
    * All entity ids the user may read. Finance sees ~10, manager sees 1.
    * Empty array for roles with no entity-scoped data (e.g. customer).
@@ -27,6 +38,12 @@ export type JwtPayload = {
    * route rejects with 403.  Omitted on normal full-session tokens.
    */
   purpose?: "password-change";
+  /**
+   * Monotonic server-side user session version. Password changes, password
+   * resets, and status changes bump this value so old JWTs stop working
+   * before their exp.
+   */
+  sessionVersion?: number;
   iat: number;
   exp: number;
 };
