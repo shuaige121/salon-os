@@ -1,0 +1,14 @@
+[Unit]
+Description=Salon OS POS Print Agent
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/salon-run/pos-agent
+Environment=POS_PRINTER_DRIVER=mock
+Environment=POS_AGENT_PORT=19911
+ExecStart=/usr/bin/env node server.mjs
+Restart=on-failure
+
+[Install]
+WantedBy=default.target

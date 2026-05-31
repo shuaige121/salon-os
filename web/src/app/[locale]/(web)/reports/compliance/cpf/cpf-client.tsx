@@ -5,12 +5,22 @@ import useSWR from 'swr';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
-import { CPF_SUBMISSIONS } from '@/lib/fixtures/reports/compliance';
+import { CPF_SUBMISSIONS, type CpfSubmission } from '@/lib/fixtures/reports/compliance';
 import { ENTITY_OPTIONS } from '@/lib/fixtures/reports/gst-history';
-import { formatCents, formatNumber } from '@/lib/fixtures/format';
-import { cn } from '@/lib/utils';
+import { formatCents } from '@/lib/fixtures/format';
+import { apiFetch } from '@/lib/api/client';
 
-async function fetch() { return CPF_SUBMISSIONS; }
+/**
+ * Real CPF submissions from `GET /api/reports/cpf` (routes.ts L689-694). The
+ * endpoint already returns the `CpfSubmission` shape (entityId/entityName/
+ * month/headcount/employeeContributionCents/employerContributionCents/
+ * totalCpfCents/sdlCents/fwlCents/totalPayableCents/status/submittedAt/
+ * receiptNo), so we fetch it and re-assert the type without remapping.
+ */
+async function fetchCpf(): Promise<CpfSubmission[]> {
+  const rows = await apiFetch<CpfSubmission[]>('/api/reports/cpf');
+  return rows ?? [];
+}
 
 const STATUS_LABELS: Record<string, string> = { draft: '草稿', submitted: '已提交', paid: '已缴' };
 const STATUS_VARIANT: Record<string, 'default' | 'success' | 'outline'> = {
@@ -22,18 +32,32 @@ const STATUS_VARIANT: Record<string, 'default' | 'success' | 'outline'> = {
 const REG_ENTITIES = ENTITY_OPTIONS.filter((e) => ['entA', 'entB', 'entC', 'entD'].includes(e.id));
 
 export function CpfClient({ locale: _locale }: { locale: string }) {
-  const { data: rows } = useSWR('cpf', fetch);
-  const all = rows ?? CPF_SUBMISSIONS;
+  const { data: rows, error, isLoading } = useSWR('cpf', fetchCpf);
+  // Typed empty fallback; cast keeps `.filter`/`.map` callbacks strictly typed.
+  const all = (rows ?? []) as typeof CPF_SUBMISSIONS;
 
   const [entityId, setEntityId] = useState('');
 
   const filtered = useMemo(() => entityId ? all.filter((r) => r.entityId === entityId) : all, [all, entityId]);
 
-  // Pivot: months as columns
-  const months = Array.from(new Set(all.map((r) => r.month))).sort();
-
   return (
     <div className="flex flex-col gap-4">
+      {error ? (
+        <Card>
+          <CardContent className="p-4 text-sm text-danger">
+            无法加载 CPF 报表数据，请稍后重试。
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {!error && !isLoading && filtered.length === 0 ? (
+        <Card>
+          <CardContent className="p-8 text-center text-sm text-foreground-soft">
+            暂无 CPF 数据。
+          </CardContent>
+        </Card>
+      ) : null}
+
       <div className="space-y-1">
         <Label className="text-xs uppercase tracking-wide">法人</Label>
         <select

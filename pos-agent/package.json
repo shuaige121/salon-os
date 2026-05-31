@@ -1,0 +1,24 @@
+{
+  "name": "salon-pos-agent",
+  "version": "0.1.0",
+  "description": "Salon OS local POS print/cash-drawer agent (desktop shell core). Zero-dependency Node service that drives ESC/POS thermal printers and cash drawers on the store PC.",
+  "type": "module",
+  "bin": {
+    "salon-pos-agent": "server.mjs"
+  },
+  "main": "server.mjs",
+  "scripts": {
+    "start": "node server.mjs",
+    "pkg": "bun build --compile --target=bun-linux-x64 server.mjs --outfile dist/salon-pos-agent-linux-x64 && bun build --compile --target=bun-darwin-x64 server.mjs --outfile dist/salon-pos-agent-darwin-x64 && bun build --compile --target=bun-darwin-arm64 server.mjs --outfile dist/salon-pos-agent-darwin-arm64 && bun build --compile --target=bun-windows-x64 server.mjs --outfile dist/salon-pos-agent-windows-x64.exe"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "files": [
+    "server.mjs",
+    "escpos.mjs",
+    "pos-agent.json.example",
+    "README.md"
+  ],
+  "license": "UNLICENSED"
+}

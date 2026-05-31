@@ -1131,3 +1131,28 @@ CREATE TABLE IF NOT EXISTS mrrj_sync_items (
 CREATE INDEX IF NOT EXISTS idx_mrrj_sync_items_run ON mrrj_sync_items(run_id);
 CREATE INDEX IF NOT EXISTS idx_mrrj_sync_items_endpoint ON mrrj_sync_items(endpoint, source_store_id, last_seen_at DESC);
 CREATE INDEX IF NOT EXISTS idx_mrrj_sync_items_target ON mrrj_sync_items(target_table, target_id);
+
+-- P0 hardening (2026-05-31): order-create idempotency (network-replay / double-submit safe)
+ALTER TABLE orders ADD COLUMN idempotency_key TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_idemkey ON orders(idempotency_key) WHERE idempotency_key IS NOT NULL;
+
+-- 在线支付意图(PSP webhook 确认前的 pending 收款; provider 无关)
+CREATE TABLE IF NOT EXISTS payment_intents (
+  id TEXT PRIMARY KEY,
+  order_id TEXT NOT NULL,
+  store_id TEXT,
+  provider TEXT NOT NULL,
+  method TEXT,
+  amount_cents INTEGER NOT NULL,
+  external_ref TEXT,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','paid','failed','expired','canceled')),
+  checkout_url TEXT,
+  qr_data TEXT,
+  raw_json TEXT,
+  created_by TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  UNIQUE(provider, external_ref)
+);
+CREATE INDEX IF NOT EXISTS idx_payment_intents_order ON payment_intents(order_id);
+CREATE INDEX IF NOT EXISTS idx_payment_intents_ref ON payment_intents(provider, external_ref);

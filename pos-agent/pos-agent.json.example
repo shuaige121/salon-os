@@ -1,0 +1,9 @@
+{
+  "port": 19911,
+  "token": "",
+  "driver": "mock",
+  "printerHost": "192.168.1.50",
+  "printerPort": 9100,
+  "printerName": "",
+  "origins": "http://localhost:3100,http://127.0.0.1:3100,https://app.salonosg.com"
+}

@@ -64,10 +64,17 @@ const SECURITY_HEADERS = [
     key: 'Content-Security-Policy',
     value:
       "default-src 'self'; " +
-      "script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; " +
+      // DEMO/dev：dev 模式下 Next/React 用 eval 做 fast-refresh，必须放行
+      // 'unsafe-eval' 否则 React 无法 hydrate、所有按钮失效。生产构建不设
+      // NEXT_PUBLIC_DEMO_MODE 时回到无 unsafe-eval 的严格策略。
+      `script-src 'self' 'unsafe-inline' ${
+        process.env.NEXT_PUBLIC_DEMO_MODE === '1' ? "'unsafe-eval' " : ''
+      }https://static.cloudflareinsights.com; ` +
       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
       "img-src 'self' data: https:; " +
-      "connect-src 'self' https://api.salonosg.com https://static.cloudflareinsights.com; " +
+      `connect-src 'self' https://api.salonosg.com https://static.cloudflareinsights.com${
+        process.env.NEXT_PUBLIC_DEMO_MODE === '1' ? ' ws: wss:' : ''
+      }; ` +
       "font-src 'self' data: https://fonts.gstatic.com; " +
       "frame-ancestors 'none'; " +
       "base-uri 'self'; " +
@@ -77,6 +84,10 @@ const SECURITY_HEADERS = [
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  // DEMO-ONLY (dev): allow the public cloudflared quick-tunnel host to reach
+  // the dev server's /_next/* assets + server actions without cross-origin
+  // blocking. No effect on production builds. Safe to remove with the demo.
+  allowedDevOrigins: ['*.trycloudflare.com', 'demo.salonosg.com', '*.salonosg.com'],
   // Workers edge runtime does not support Image Optimization; let <Image> fall
   // through to native <img> so the static deploy works. A2-A5 can opt-in to CF
   // loader per-image later if needed.

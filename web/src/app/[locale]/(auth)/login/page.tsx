@@ -11,17 +11,28 @@ import { useRouter } from '@/i18n/navigation';
 import { apiLogin } from '@/lib/auth/api';
 import type { Locale } from '@salon-os/shared';
 
+// DEMO-ONLY：演示模式开关（构建时内联）。打开后登录框预填 demo 账密，且
+// 任意输入都直接以 boss 身份登入（走 /api/demo-login 签真 JWT），不打真实后端。
+// 生产正式部署不设此变量即恢复真实登录。
+const DEMO = process.env.NEXT_PUBLIC_DEMO_MODE === '1';
+
 export default function LoginPage() {
   const t = useTranslations('login');
   const locale = useLocale() as Locale;
   const router = useRouter();
 
-  const [loginName, setLoginName] = useState('');
-  const [password, setPassword] = useState('');
+  const [loginName, setLoginName] = useState(DEMO ? 'demo' : '');
+  const [password, setPassword] = useState(DEMO ? 'demo' : '');
   const [submitting, setSubmitting] = useState(false);
 
   const onSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    // 演示模式：忽略输入，直接以 boss 身份进入（cookie 由 demo-login 路由签发）。
+    if (DEMO) {
+      setSubmitting(true);
+      window.location.assign(`/api/demo-login?role=boss&locale=${locale}`);
+      return;
+    }
     setSubmitting(true);
     try {
       const result = await apiLogin({ login_name: loginName, password, locale });
@@ -138,6 +149,24 @@ export default function LoginPage() {
             <p className="pt-2 text-center text-xs text-foreground-soft">
               {t('hint')}
             </p>
+            {DEMO && (
+              <div className="mt-2 rounded-lg border border-amber-300/50 bg-amber-50/70 px-4 py-3 text-center text-xs text-amber-900">
+                {locale === 'en' ? (
+                  <>
+                    <strong>Demo mode</strong> · credentials are pre-filled —
+                    any input logs you in. Sample data only (2 stores, staff &
+                    customers). Switch role:{' '}
+                    <code>/api/demo-login?role=finance|manager|staff</code>
+                  </>
+                ) : (
+                  <>
+                    <strong>演示模式</strong> · 账号密码已预填，随便输入都能进入。
+                    数据均为示例（2 家门店、多种员工与客户）。切换角色：
+                    <code>/api/demo-login?role=finance|manager|staff</code>
+                  </>
+                )}
+              </div>
+            )}
           </form>
         </div>
 

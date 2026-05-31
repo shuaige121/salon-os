@@ -11,12 +11,47 @@ import useSWR from 'swr';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
-import { GST_OUTPUT_ROWS } from '@/lib/fixtures/reports/compliance';
+import { GST_OUTPUT_ROWS, type GstOutputRow } from '@/lib/fixtures/reports/compliance';
 import { ENTITY_OPTIONS } from '@/lib/fixtures/reports/gst-history';
 import { formatCents } from '@/lib/fixtures/format';
+import { apiFetch } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 
-async function fetch() { return GST_OUTPUT_ROWS; }
+/**
+ * Real GST output rows from `GET /api/reports/gst` (routes.ts L705-711).
+ * The endpoint aggregates real orders per entity/quarter and returns a subset
+ * of fields; we map it onto the page's `GstOutputRow` shape, deriving the
+ * fields the report UI needs but the SQL doesn't carry (taxable base, rate,
+ * treatment, filing status).
+ */
+interface GstApiRow {
+  entityId: string;
+  entityName: string;
+  quarter: string;
+  isRegistered: boolean;
+  grossRevenueCents: number;
+  gstOutputCents: number;
+  gstInputCents: number;
+  netGstCents: number;
+}
+
+async function fetchGst(): Promise<GstOutputRow[]> {
+  const rows = await apiFetch<GstApiRow[]>('/api/reports/gst');
+  return (rows ?? []).map((r): GstOutputRow => ({
+    entityId: r.entityId,
+    entityName: r.entityName,
+    quarter: r.quarter,
+    grossRevenueCents: r.grossRevenueCents,
+    taxableCents: r.isRegistered ? r.grossRevenueCents : 0,
+    gstOutputCents: r.gstOutputCents,
+    gstInputCents: r.gstInputCents,
+    netGstCents: r.netGstCents,
+    gstRate: null,
+    treatment: null,
+    isRegistered: r.isRegistered,
+    status: 'pending'
+  }));
+}
 
 const QUARTERS = ['2025-Q2', '2025-Q3', '2025-Q4', '2026-Q1'];
 
@@ -28,8 +63,10 @@ const STATUS_VARIANT: Record<string, 'default' | 'success' | 'outline'> = {
 };
 
 export function GstClient({ locale: _locale }: { locale: string }) {
-  const { data: rows } = useSWR('gst-output', fetch);
-  const all = rows ?? GST_OUTPUT_ROWS;
+  const { data: rows, error, isLoading } = useSWR('gst-output', fetchGst);
+  // Fall back to an empty list (typed) on error/loading; cast keeps `.map`/
+  // `.filter` callbacks strictly typed instead of decaying to implicit any.
+  const all = (rows ?? []) as typeof GST_OUTPUT_ROWS;
 
   const [quarter, setQuarter] = useState('2026-Q1');
   const [entityId, setEntityId] = useState('');
@@ -48,6 +85,14 @@ export function GstClient({ locale: _locale }: { locale: string }) {
 
   return (
     <div className="flex flex-col gap-4">
+      {error ? (
+        <Card>
+          <CardContent className="p-4 text-sm text-danger">
+            无法加载 GST 报表数据，请稍后重试。
+          </CardContent>
+        </Card>
+      ) : null}
+
       {/* Filters */}
       <div className="flex flex-wrap gap-4">
         <div className="space-y-1">
@@ -104,6 +149,14 @@ export function GstClient({ locale: _locale }: { locale: string }) {
           </CardContent>
         </Card>
       </div>
+
+      {!error && !isLoading && filtered.length === 0 ? (
+        <Card>
+          <CardContent className="p-8 text-center text-sm text-foreground-soft">
+            {quarter} 暂无 GST 数据。
+          </CardContent>
+        </Card>
+      ) : null}
 
       {/* Mobile */}
       <div className="flex flex-col gap-2 md:hidden">

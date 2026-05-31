@@ -1,0 +1,40 @@
+# DEMO-ONLY wrangler 配置（仅存在于 ext4 临时构建目录，不入 git）。
+# 隔离的 worker + demo.salonosg.com 子域；绝不触碰 apex / www / sales / sample。
+name = "salon-os-demo"
+main = ".open-next/worker.js"
+compatibility_date = "2026-04-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = true
+
+routes = [
+  { pattern = "demo.salonosg.com", custom_domain = true }
+]
+
+[assets]
+directory = ".open-next/assets"
+binding = "ASSETS"
+
+[vars]
+APP_ENV = "demo"
+# 运行时开关：放行 /api/demo-login 一键登录与 demo 版 /api/auth/me
+DEMO_MODE = "1"
+# demo 用一次性 secret（非生产值，throwaway）。仅用于签/验 demo 会话 JWT。
+JWT_SECRET = "salonosg-demo-only-secret-2026-please-rotate"
+
+# @opennextjs/cloudflare 1.19.3 的 worker.js 导出这三个 Durable Object，
+# 必须声明绑定 + migrations，否则 worker 实例化失败 → 全站 500。
+[[durable_objects.bindings]]
+name = "NEXT_CACHE_DO_QUEUE"
+class_name = "DOQueueHandler"
+
+[[durable_objects.bindings]]
+name = "NEXT_TAG_CACHE_DO_SHARDED"
+class_name = "DOShardedTagCache"
+
+[[durable_objects.bindings]]
+name = "NEXT_CACHE_DO_PURGE"
+class_name = "BucketCachePurge"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["DOQueueHandler", "DOShardedTagCache", "BucketCachePurge"]

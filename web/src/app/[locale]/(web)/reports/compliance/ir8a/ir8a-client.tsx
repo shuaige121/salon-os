@@ -3,11 +3,20 @@
 import useSWR from 'swr';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
-import { IR8A_ROWS } from '@/lib/fixtures/reports/compliance';
+import { IR8A_ROWS, type Ir8aRow } from '@/lib/fixtures/reports/compliance';
 import { formatCents, formatNumber } from '@/lib/fixtures/format';
-import { cn } from '@/lib/utils';
+import { apiFetch } from '@/lib/api/client';
 
-async function fetch() { return IR8A_ROWS; }
+/**
+ * Real IR8A rows from `GET /api/reports/ir8a` (routes.ts L696-701). The
+ * endpoint already returns the `Ir8aRow` shape (entityId/entityName/year/
+ * headcount/totalGrossCents/totalCpfCents/aisStatus/submittedAt/receiptNo),
+ * so we fetch it and re-assert the type without remapping.
+ */
+async function fetchIr8a(): Promise<Ir8aRow[]> {
+  const rows = await apiFetch<Ir8aRow[]>('/api/reports/ir8a');
+  return rows ?? [];
+}
 
 const STATUS_LABELS: Record<string, string> = { pending: '待提交', submitted: '已提交 AIS', accepted: 'IRAS 已接受' };
 const STATUS_VARIANT: Record<string, 'default' | 'success' | 'outline'> = {
@@ -17,12 +26,29 @@ const STATUS_VARIANT: Record<string, 'default' | 'success' | 'outline'> = {
 };
 
 export function Ir8aClient({ locale: _locale }: { locale: string }) {
-  const { data: rows } = useSWR('ir8a', fetch);
-  const data = rows ?? IR8A_ROWS;
+  const { data: rows, error, isLoading } = useSWR('ir8a', fetchIr8a);
+  // Typed empty fallback; cast keeps `.map` callbacks strictly typed.
+  const data = (rows ?? []) as typeof IR8A_ROWS;
 
   // Due date: 1 Mar of following year per IRAS
   return (
     <div className="flex flex-col gap-4">
+      {error ? (
+        <Card>
+          <CardContent className="p-4 text-sm text-danger">
+            无法加载 IR8A 报表数据，请稍后重试。
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {!error && !isLoading && data.length === 0 ? (
+        <Card>
+          <CardContent className="p-8 text-center text-sm text-foreground-soft">
+            暂无 IR8A 数据。
+          </CardContent>
+        </Card>
+      ) : null}
+
       <Card>
         <CardContent className="p-4 text-sm text-foreground-soft">
           <p>

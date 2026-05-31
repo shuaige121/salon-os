@@ -1,6 +1,6 @@
 'use client';
 
-import { ChevronDown, LogOut, Moon, Sun, User } from 'lucide-react';
+import { ArrowLeft, ChevronDown, LogOut, Moon, Sun, User } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import { useLocale, useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
@@ -123,6 +123,22 @@ export function TopBar() {
   return (
     <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-border bg-background/80 px-4 backdrop-blur supports-[backdrop-filter]:bg-background/70 lg:px-6">
       <MobileNav />
+      {/* 全局返回键 — 除首页(dashboard)外，每页都提供浏览器历史后退，
+          确保任意下钻页面都能一键返回。 */}
+      {pathname !== '/dashboard' && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="gap-1.5"
+          onClick={() => router.back()}
+          aria-label={locale.startsWith('zh') ? '返回' : 'Back'}
+        >
+          <ArrowLeft className="size-4" aria-hidden />
+          <span className="hidden text-sm sm:inline">
+            {locale.startsWith('zh') ? '返回' : 'Back'}
+          </span>
+        </Button>
+      )}
       {/*
         Polish-6c · Display-only tenant badge. Previously a dropdown that
         listed hardcoded "Dan Hana / Callista / new gen" entries implying

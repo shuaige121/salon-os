@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- macOS LaunchAgent · Salon OS POS 打印代理 开机自启
+     安装:cp com.salonos.posagent.plist ~/Library/LaunchAgents/
+           launchctl load ~/Library/LaunchAgents/com.salonos.posagent.plist
+     把 ProgramArguments 的路径改成实际安装路径(如 /Applications/SalonPOS/salon-pos-agent-darwin-arm64) -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.salonos.posagent</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/Applications/SalonPOS/salon-pos-agent-darwin-arm64</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>POS_PRINTER_DRIVER</key>
+    <string>mock</string>
+    <key>POS_AGENT_PORT</key>
+    <string>19911</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>StandardOutPath</key>
+  <string>/tmp/salon-pos-agent.log</string>
+  <key>StandardErrorPath</key>
+  <string>/tmp/salon-pos-agent.err</string>
+</dict>
+</plist>

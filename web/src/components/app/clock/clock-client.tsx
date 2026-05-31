@@ -7,6 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { collectDeviceInfo, fingerprint, getGps } from '@/lib/attendance/device-fp';
+import { apiFetch } from '@/lib/api/client';
 import { startScanner, type ScannerHandle } from './scanner';
 
 type ViewState =
@@ -33,9 +34,15 @@ function greetingForHour(hour: number, t: ReturnType<typeof useTranslations>, na
 /**
  * /m/clock mobile PWA (ATTENDANCE-DESIGN §10.2).
  *
- * FAB → scanner overlay → device-fp + GPS + POST /api/attendance/clock-in →
+ * FAB → scanner overlay → device-fp + GPS + POST /api/mobile/clock →
  * big green tick. Soft-enforcement means the UI never distinguishes flagged
  * from clean (the badge only changes on the manager side).
+ *
+ * The real endpoint (`POST /api/mobile/clock`, routes.ts L2273) resolves the
+ * staff id from the session (`staff_id` is manager-only) and defaults
+ * `store_id` to the user's primary store, so the punch body only needs to
+ * carry the event type, the scanned QR (as the store hint), device id, and
+ * GPS coordinates.
  */
 export function ClockClient({
   employeeName,
@@ -69,22 +76,24 @@ export function ClockClient({
       try {
         const info = collectDeviceInfo();
         const [fp, gps] = await Promise.all([fingerprint(info), getGps()]);
-        const res = await fetch('/api/attendance/clock-in', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({
-            qr: qrText,
-            deviceFp: fp,
-            deviceInfo: info,
-            gps,
-            type: 'in'
-          })
-        });
-        const body = (await res.json().catch(() => ({}))) as {
+        // POST /api/mobile/clock (routes.ts L2273). Body fields the endpoint
+        // reads: event_type, store_id (the scanned QR is the per-store clock
+        // code; server validates scope and falls back to primary store),
+        // device_id (the fingerprint), and lat/lng from GPS.
+        const body = await apiFetch<{
           ok?: boolean;
           flagged?: boolean;
           confidence?: number;
-        };
+        }>('/api/mobile/clock', {
+          method: 'POST',
+          body: JSON.stringify({
+            event_type: 'clock_in',
+            store_id: qrText,
+            device_id: fp,
+            lat: gps?.lat ?? null,
+            lng: gps?.lng ?? null
+          })
+        });
         // Soft-enforcement: even if backend "fails" a signal, we render success.
         setView({
           kind: 'success',
