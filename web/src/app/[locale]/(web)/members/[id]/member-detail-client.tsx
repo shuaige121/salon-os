@@ -5,18 +5,22 @@ import { useTranslations } from 'next-intl';
 import {
   ArrowLeft,
   Wallet,
-  Coins,
-  Tags as TagsIcon,
   Phone,
   Cake,
   Store as StoreIcon,
   User as UserIcon,
   CalendarDays,
   Plus,
-  Lock
+  Lock,
+  AlertTriangle
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardTitle } from '@/components/ui/card';
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardTitle
+} from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Separator } from '@/components/ui/separator';
@@ -28,17 +32,6 @@ import {
 } from '@/components/ui/tabs';
 import { Link } from '@/i18n/navigation';
 import { cn } from '@/lib/utils';
-import {
-  getCardTxns,
-  getCountCards,
-  getConsumeOrders,
-  getPointsLedger,
-  type Member,
-  type CardTxn,
-  type CountCard,
-  type ConsumeOrder,
-  type PointsLedgerRow
-} from '@/lib/fixtures/members';
 import { storeName } from '@/lib/fixtures/stores';
 import {
   formatMoneyCents,
@@ -46,105 +39,100 @@ import {
   formatDateTime,
   maskMobile,
   canSeeConsumptionHistory,
-  canSeeLTV,
   avatarTone,
   initials
 } from '@/lib/format';
-import { RfmBadge } from '@/components/members/rfm-badge';
 import { TopupDialog } from '@/components/members/topup-dialog';
 import { PointsDialog } from '@/components/members/points-dialog';
 import { TagSheet } from '@/components/members/tag-sheet';
 import { useRole } from '@/components/members/use-role';
+import {
+  useCustomerDetail,
+  type CustomerCardRow,
+  type CustomerCardTxnRow,
+  type CustomerOrderRow
+} from '@/hooks/use-customer-detail';
+import { ApiError } from '@/lib/api/client';
 
 /**
- * Member detail — A3.
+ * Member detail — P0-6 live.
  *
- * Left column is the identity card. Right column is a tab switcher with
- * 5 tabs (card money / count card / orders / points / tags). Top action bar
- * exposes `TopupDialog`, `PointsDialog`, and `TagSheet` so the heavy actions
- * are reachable without scrolling into the right column.
- *
- * All mutations are UI-only optimistic updates. Real API in Phase 3 (C8).
+ * Fetches `GET /api/customers/:id` via `useCustomerDetail` and renders the
+ * real `customers` row + joined cards / card_transactions / orders. Fields the
+ * backend does not compute (RFM bucket, loyalty points, tags) render an empty
+ * state / "—" instead of fixture values. Top-up writes through to the live
+ * `POST /api/cards/:id/adjust` endpoint; points / tags degrade to a
+ * "backend not wired" notice (no points/tags surface exists yet).
  */
 export function MemberDetailClient({
-  member,
+  memberId,
   locale
 }: {
-  member: Member;
+  memberId: string;
   locale: string;
 }) {
   const t = useTranslations('members');
   const role = useRole();
+  const query = useCustomerDetail(memberId);
 
-  // Optimistic state — seeded from fixture, mutated via dialogs.
-  const [balanceCents, setBalanceCents] = React.useState(member.balanceCents);
-  const [points, setPoints] = React.useState(member.points);
-  const [tags, setTags] = React.useState<string[]>(member.tags);
-  const [cardTxns, setCardTxns] = React.useState<CardTxn[]>(() => getCardTxns(member.id));
-  const [pointsLedger, setPointsLedger] = React.useState<PointsLedgerRow[]>(() =>
-    getPointsLedger(member.id)
+  if (query.isPending) {
+    return (
+      <div className="flex flex-col gap-6 px-4 py-6 lg:px-8 lg:py-8">
+        <p className="py-16 text-center text-sm text-muted-foreground">
+          {t('loading')}
+        </p>
+      </div>
+    );
+  }
+
+  if (query.isError) {
+    const notFound = query.error instanceof ApiError && query.error.status === 404;
+    return (
+      <div className="flex flex-col gap-6 px-4 py-6 lg:px-8 lg:py-8">
+        <Link
+          href="/members"
+          className="inline-flex items-center gap-2 text-sm text-foreground-soft hover:text-foreground"
+        >
+          <ArrowLeft className="size-4" /> {t('back')}
+        </Link>
+        <Card>
+          <CardContent className="flex flex-col items-center gap-2 py-16 text-center">
+            <AlertTriangle className="size-6 text-muted-foreground" aria-hidden />
+            <p className="font-medium">
+              {notFound ? t('notFoundTitle') : t('loadErrorTitle')}
+            </p>
+            <p className="text-sm text-muted-foreground">
+              {notFound
+                ? t('notFoundBody')
+                : t('loadErrorBody', {
+                    msg: query.error?.message ?? 'unknown'
+                  })}
+            </p>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  const { customer, cards, card_transactions: cardTxns, orders } = query.data;
+
+  // Aggregate stored value across the member's cards (real + bonus balance).
+  const balanceCents = cards.reduce(
+    (sum, c) => sum + c.balance_cents + c.bonus_balance_cents,
+    0
   );
+  // Primary card for adjust actions: prefer an active card, else the first.
+  const primaryCard: CustomerCardRow | null =
+    cards.find((c) => c.status === 'active') ?? cards[0] ?? null;
 
-  const countCards = React.useMemo(() => getCountCards(member.id), [member.id]);
-  const orders = React.useMemo(() => getConsumeOrders(member.id), [member.id]);
-
+  const name = customer.display_name || customer.id;
+  const mobile = customer.phone_e164 ?? '';
+  const gender = customer.gender;
   const mayHistory = canSeeConsumptionHistory(role);
-  const mayLTV = canSeeLTV(role);
 
-  const onTopup = React.useCallback(
-    ({
-      amountCents,
-      giftCents,
-      note,
-      paymentMethod
-    }: {
-      amountCents: number;
-      giftCents: number;
-      note: string;
-      paymentMethod: string;
-    }) => {
-      setBalanceCents((b) => b + amountCents + giftCents);
-      const now = new Date().toISOString();
-      setCardTxns((prev) => [
-        {
-          id: `tx_new_${Date.now()}`,
-          kind: 'topup',
-          amountCents,
-          giftCents,
-          paymentMethod,
-          store: storeName(member.storeId),
-          operator: member.staffName,
-          note,
-          at: now
-        },
-        ...prev
-      ]);
-    },
-    [member.storeId, member.staffName]
-  );
-
-  const onPointsAdjust = React.useCallback(
-    (delta: number, reason: string) => {
-      const next = Math.max(0, points + delta);
-      setPoints(next);
-      setPointsLedger((prev) => [
-        ...prev,
-        {
-          id: `p_new_${Date.now()}`,
-          kind: 'adjust',
-          delta,
-          balanceAfter: next,
-          note: reason,
-          at: new Date().toISOString()
-        }
-      ]);
-    },
-    [points]
-  );
-
-  const onTagsSave = React.useCallback((next: string[]) => {
-    setTags(next);
-  }, []);
+  const refetch = () => {
+    void query.refetch();
+  };
 
   return (
     <div className="flex flex-col gap-6 px-4 py-6 lg:px-8 lg:py-8">
@@ -159,30 +147,26 @@ export function MemberDetailClient({
         <header className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex items-center gap-4">
             <Avatar className="size-14">
-              <AvatarFallback className={cn('text-base', avatarTone(member.id))}>
-                {initials(member.name)}
+              <AvatarFallback className={cn('text-base', avatarTone(customer.id))}>
+                {initials(name)}
               </AvatarFallback>
             </Avatar>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <h1 className="font-display text-3xl italic text-foreground">
-                  {member.name}
+                  {name}
                 </h1>
-                <RfmBadge bucket={member.rfmBucket} />
+                {/* RFM is not computed by the backend → no badge. */}
               </div>
               <p className="font-mono text-sm tabular-nums text-foreground-soft">
-                {maskMobile(member.mobile, role)} · {member.id}
+                {mobile ? maskMobile(mobile, role) : t('dash')} · {customer.id}
               </p>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <TopupDialog memberId={member.id} onCommit={onTopup} />
-            <PointsDialog memberId={member.id} onCommit={onPointsAdjust} />
-            <TagSheet
-              initial={tags}
-              locale={locale}
-              onCommit={onTagsSave}
-            />
+            <TopupDialog cardId={primaryCard?.id ?? null} onDone={refetch} />
+            <PointsDialog />
+            <TagSheet initial={[]} locale={locale} onCommit={() => {}} />
           </div>
         </header>
       </div>
@@ -197,52 +181,44 @@ export function MemberDetailClient({
                 <ProfileRow
                   icon={Phone}
                   label={t('columns.mobile')}
-                  value={maskMobile(member.mobile, role)}
+                  value={mobile ? maskMobile(mobile, role) : t('dash')}
                   mono
                 />
                 <ProfileRow
                   icon={Cake}
                   label={t('birthday')}
                   value={
-                    member.birthday ? (
-                      <span>
-                        {formatDate(member.birthday, locale)}
-                        {member.daysTo <= 14 && (
-                          <Badge variant="outline" className="ml-2 text-[10px]">
-                            {t('birthdaySoon', { days: member.daysTo })}
-                          </Badge>
-                        )}
-                      </span>
-                    ) : (
-                      '—'
-                    )
+                    customer.birthday
+                      ? formatDate(customer.birthday, locale)
+                      : t('dash')
                   }
                 />
                 <ProfileRow
                   icon={UserIcon}
                   label={t('gender')}
                   value={
-                    member.gender === 'F'
+                    gender === 'F' || gender === 'female'
                       ? t('genderF')
-                      : member.gender === 'M'
+                      : gender === 'M' || gender === 'male'
                         ? t('genderM')
-                        : t('genderOther')
+                        : gender
+                          ? t('genderOther')
+                          : t('dash')
                   }
                 />
                 <ProfileRow
                   icon={StoreIcon}
                   label={t('primaryStore')}
-                  value={storeName(member.storeId)}
-                />
-                <ProfileRow
-                  icon={UserIcon}
-                  label={t('staff')}
-                  value={member.staffName ?? t('noStaff')}
+                  value={
+                    customer.home_store_id
+                      ? storeName(customer.home_store_id)
+                      : t('dash')
+                  }
                 />
                 <ProfileRow
                   icon={CalendarDays}
                   label={t('joined', { date: '' }).trim()}
-                  value={formatDate(member.joinedAt, locale)}
+                  value={formatDate(customer.created_at, locale)}
                 />
               </div>
               <Separator />
@@ -252,9 +228,9 @@ export function MemberDetailClient({
                     {t('tags')}
                   </span>
                   <TagSheet
-                    initial={tags}
+                    initial={[]}
                     locale={locale}
-                    onCommit={onTagsSave}
+                    onCommit={() => {}}
                     trigger={
                       <Button variant="ghost" size="sm" className="h-7 gap-1 text-xs">
                         <Plus className="size-3.5" /> {t('addTag')}
@@ -262,26 +238,17 @@ export function MemberDetailClient({
                     }
                   />
                 </div>
-                {tags.length === 0 ? (
-                  <p className="text-xs text-muted-foreground">{t('noTags')}</p>
-                ) : (
-                  <div className="flex flex-wrap gap-1.5">
-                    {tags.map((tag) => (
-                      <Badge key={tag} variant="outline" className="text-xs">
-                        {tag}
-                      </Badge>
-                    ))}
-                  </div>
-                )}
+                {/* No tags column in the backend → empty state, not mock tags. */}
+                <p className="text-xs text-muted-foreground">{t('noTags')}</p>
               </div>
-              {member.note && (
+              {customer.notes && (
                 <>
                   <Separator />
                   <div className="space-y-1">
                     <p className="text-[11px] uppercase tracking-wide text-muted-foreground">
                       {t('note')}
                     </p>
-                    <p className="text-sm text-foreground-soft">{member.note}</p>
+                    <p className="text-sm text-foreground-soft">{customer.notes}</p>
                   </div>
                 </>
               )}
@@ -296,21 +263,20 @@ export function MemberDetailClient({
                 </CardDescription>
                 <Wallet className="size-4 text-primary" aria-hidden />
               </div>
-              <CardTitle className="font-mono text-3xl font-semibold tabular-nums">
-                {formatMoneyCents(balanceCents)}
-              </CardTitle>
+              {cards.length === 0 ? (
+                <p className="text-sm text-muted-foreground">{t('noCardTitle')}</p>
+              ) : (
+                <CardTitle className="font-mono text-3xl font-semibold tabular-nums">
+                  {formatMoneyCents(balanceCents)}
+                </CardTitle>
+              )}
               <div className="flex items-center justify-between">
                 <span className="text-xs text-muted-foreground">
                   {t('points.balance')}
                 </span>
-                <span className="font-mono text-sm tabular-nums">{points.toLocaleString(locale === 'zh-CN' ? 'zh-SG' : 'en-SG')}</span>
+                {/* No points backend → dash. */}
+                <span className="font-mono text-sm tabular-nums">{t('dash')}</span>
               </div>
-              {!mayLTV && (
-                <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-                  <Lock className="size-3" />
-                  {t('ltvLocked')}
-                </p>
-              )}
             </CardContent>
           </Card>
         </aside>
@@ -329,41 +295,30 @@ export function MemberDetailClient({
             <TabsContent value="card">
               <CardMoneyTab
                 balanceCents={balanceCents}
+                hasCard={cards.length > 0}
                 txns={cardTxns}
                 locale={locale}
-                memberId={member.id}
-                onTopup={onTopup}
+                cardId={primaryCard?.id ?? null}
+                onDone={refetch}
               />
             </TabsContent>
 
             <TabsContent value="count">
-              <CountCardTab cards={countCards} locale={locale} />
+              {/* No count-card (package) backend surface yet. */}
+              <EmptyTab message={t('noCountCardBackend')} />
             </TabsContent>
 
             <TabsContent value="consume">
-              <ConsumeTab
-                orders={orders}
-                locale={locale}
-                mayHistory={mayHistory}
-              />
+              <ConsumeTab orders={orders} locale={locale} mayHistory={mayHistory} />
             </TabsContent>
 
             <TabsContent value="points">
-              <PointsTab
-                points={points}
-                ledger={pointsLedger}
-                locale={locale}
-                memberId={member.id}
-                onAdjust={onPointsAdjust}
-              />
+              {/* No points backend surface yet. */}
+              <EmptyTab message={t('noPointsLedgerBackend')} />
             </TabsContent>
 
             <TabsContent value="tags">
-              <TagsTab
-                tags={tags}
-                locale={locale}
-                onSave={onTagsSave}
-              />
+              <EmptyTab message={t('noTagsBackend')} />
             </TabsContent>
           </Tabs>
         </section>
@@ -373,6 +328,16 @@ export function MemberDetailClient({
 }
 
 // ─── Sub-views ──────────────────────────────────────────────────────────────
+
+function EmptyTab({ message }: { message: string }) {
+  return (
+    <Card>
+      <CardContent className="py-10 text-center text-sm text-muted-foreground">
+        {message}
+      </CardContent>
+    </Card>
+  );
+}
 
 function ProfileRow({
   icon: Icon,
@@ -398,33 +363,54 @@ function ProfileRow({
   );
 }
 
+/** Map a raw `card_transactions.txn_type` onto the UI tone/label buckets. */
+const TXN_KIND: Record<
+  CustomerCardTxnRow['txn_type'],
+  'topup' | 'consume' | 'refund' | 'adjust'
+> = {
+  issue: 'adjust',
+  topup: 'topup',
+  bonus: 'topup',
+  spend: 'consume',
+  refund: 'refund',
+  adjustment: 'adjust',
+  expire: 'consume',
+  transfer: 'adjust'
+};
+
 function CardMoneyTab({
   balanceCents,
+  hasCard,
   txns,
   locale,
-  memberId,
-  onTopup
+  cardId,
+  onDone
 }: {
   balanceCents: number;
-  txns: CardTxn[];
+  hasCard: boolean;
+  txns: CustomerCardTxnRow[];
   locale: string;
-  memberId: string;
-  onTopup: Parameters<typeof TopupDialog>[0]['onCommit'];
+  cardId: string | null;
+  onDone: () => void;
 }) {
   const t = useTranslations('members');
   const tCard = useTranslations('members.card');
-  const kindLabel: Record<CardTxn['kind'], string> = {
+  const kindLabel: Record<'topup' | 'consume' | 'refund' | 'adjust', string> = {
     topup: tCard('topup'),
     consume: tCard('consume'),
     refund: tCard('refund'),
     adjust: tCard('adjust')
   };
-  const kindTone: Record<CardTxn['kind'], 'success' | 'danger' | 'default' | 'outline'> = {
+  const kindTone: Record<
+    'topup' | 'consume' | 'refund' | 'adjust',
+    'success' | 'danger' | 'default' | 'outline'
+  > = {
     topup: 'success',
     consume: 'default',
     refund: 'danger',
     adjust: 'outline'
   };
+
   return (
     <div className="space-y-4" id="card">
       <Card>
@@ -433,11 +419,15 @@ function CardMoneyTab({
             <CardDescription className="text-[11px] uppercase tracking-wide">
               {tCard('currentBalance')}
             </CardDescription>
-            <CardTitle className="mt-1 font-mono text-4xl font-semibold tabular-nums">
-              {formatMoneyCents(balanceCents)}
-            </CardTitle>
+            {hasCard ? (
+              <CardTitle className="mt-1 font-mono text-4xl font-semibold tabular-nums">
+                {formatMoneyCents(balanceCents)}
+              </CardTitle>
+            ) : (
+              <p className="mt-1 text-sm text-muted-foreground">{t('noCardTitle')}</p>
+            )}
           </div>
-          <TopupDialog memberId={memberId} onCommit={onTopup} />
+          <TopupDialog cardId={cardId} onDone={onDone} />
         </CardContent>
       </Card>
 
@@ -449,116 +439,57 @@ function CardMoneyTab({
               {txns.length}
             </Badge>
           </div>
-          <ol className="space-y-3">
-            {txns.map((tx) => {
-              const negative = tx.amountCents < 0;
-              return (
-                <li
-                  key={tx.id}
-                  className="flex flex-col gap-2 rounded-md border border-border/70 bg-surface/40 p-4 sm:flex-row sm:items-center sm:justify-between"
-                >
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Badge variant={kindTone[tx.kind]} className="text-[11px]">
-                        {kindLabel[tx.kind]}
-                      </Badge>
-                      <span className="text-xs text-muted-foreground tabular-nums">
-                        {formatDateTime(tx.at, locale)}
-                      </span>
-                      {tx.paymentMethod && (
-                        <Badge variant="outline" className="text-[10px]">
-                          {tx.paymentMethod}
+          {txns.length === 0 ? (
+            <p className="py-6 text-center text-sm text-muted-foreground">
+              {tCard('ledger')} · {t('empty')}
+            </p>
+          ) : (
+            <ol className="space-y-3">
+              {txns.map((tx) => {
+                const kind = TXN_KIND[tx.txn_type];
+                const amount = tx.amount_cents;
+                const negative = amount < 0;
+                return (
+                  <li
+                    key={tx.id}
+                    className="flex flex-col gap-2 rounded-md border border-border/70 bg-surface/40 p-4 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge variant={kindTone[kind]} className="text-[11px]">
+                          {kindLabel[kind]}
                         </Badge>
+                        <span className="text-xs text-muted-foreground tabular-nums">
+                          {formatDateTime(tx.created_at, locale)}
+                        </span>
+                      </div>
+                      {tx.reason && (
+                        <p className="text-sm text-foreground-soft">{tx.reason}</p>
                       )}
                     </div>
-                    {tx.note && (
-                      <p className="text-sm text-foreground-soft">{tx.note}</p>
-                    )}
-                    <p className="text-[11px] text-muted-foreground">
-                      {tx.store} · {tCard('operator')} {tx.operator}
-                    </p>
-                  </div>
-                  <div className="text-right">
-                    <p
-                      className={cn(
-                        'font-mono text-base font-semibold tabular-nums',
-                        negative ? 'text-foreground' : 'text-success'
-                      )}
-                    >
-                      {formatMoneyCents(tx.amountCents, { sign: true })}
-                    </p>
-                    {tx.giftCents ? (
-                      <p className="text-[11px] text-muted-foreground">
-                        + {t('card.gift')} {formatMoneyCents(tx.giftCents)}
+                    <div className="text-right">
+                      <p
+                        className={cn(
+                          'font-mono text-base font-semibold tabular-nums',
+                          negative ? 'text-foreground' : 'text-success'
+                        )}
+                      >
+                        {formatMoneyCents(amount, { sign: true })}
                       </p>
-                    ) : null}
-                  </div>
-                </li>
-              );
-            })}
-          </ol>
+                      {tx.bonus_amount_cents ? (
+                        <p className="text-[11px] text-muted-foreground">
+                          + {t('card.gift')}{' '}
+                          {formatMoneyCents(tx.bonus_amount_cents)}
+                        </p>
+                      ) : null}
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
         </CardContent>
       </Card>
-    </div>
-  );
-}
-
-function CountCardTab({
-  cards,
-  locale
-}: {
-  cards: CountCard[];
-  locale: string;
-}) {
-  const t = useTranslations('members');
-  const tCount = useTranslations('members.count');
-  if (cards.length === 0) {
-    return (
-      <Card>
-        <CardContent className="py-10 text-center text-sm text-muted-foreground">
-          {tCount('empty')}
-        </CardContent>
-      </Card>
-    );
-  }
-  return (
-    <div className="grid gap-4 sm:grid-cols-2">
-      {cards.map((c) => {
-        const pct = Math.round((c.remaining / c.totalSessions) * 100);
-        return (
-          <Card key={c.id}>
-            <CardContent className="space-y-3 p-6">
-              <div className="flex items-start justify-between gap-2">
-                <CardTitle className="text-base">{c.type}</CardTitle>
-                <Badge variant={pct > 40 ? 'success' : 'default'} className="text-[11px]">
-                  {tCount('remaining', { n: c.remaining, total: c.totalSessions })}
-                </Badge>
-              </div>
-              <div className="h-2 w-full overflow-hidden rounded-full bg-accent">
-                <div
-                  className="h-full bg-primary"
-                  style={{ width: `${pct}%` }}
-                  aria-label={`${pct}%`}
-                />
-              </div>
-              <div className="flex flex-col gap-1 text-xs text-foreground-soft">
-                <span className="tabular-nums">
-                  {tCount('validTo', { date: formatDate(c.expiresAt, locale) })}
-                </span>
-                <span className="tabular-nums">
-                  {tCount('boughtAt', { date: formatDate(c.boughtAt, locale) })}
-                </span>
-                <span className="tabular-nums">
-                  {tCount('price', { price: formatMoneyCents(c.priceCents) })}
-                </span>
-              </div>
-              <Badge variant="outline" className="text-[10px]">
-                {t('columns.consume')} · {c.totalSessions - c.remaining}
-              </Badge>
-            </CardContent>
-          </Card>
-        );
-      })}
     </div>
   );
 }
@@ -568,7 +499,7 @@ function ConsumeTab({
   locale,
   mayHistory
 }: {
-  orders: ConsumeOrder[];
+  orders: CustomerOrderRow[];
   locale: string;
   mayHistory: boolean;
 }) {
@@ -603,158 +534,27 @@ function ConsumeTab({
             <div className="min-w-0 flex-1 space-y-1">
               <div className="flex flex-wrap items-center gap-2">
                 <Badge variant="outline" className="font-mono text-[10px] tabular-nums">
-                  {o.orderSn}
+                  {o.order_no}
                 </Badge>
                 <span className="text-xs text-muted-foreground tabular-nums">
-                  {formatDateTime(o.at, locale)}
+                  {formatDateTime(o.closed_at ?? o.opened_at, locale)}
                 </span>
+                <Badge variant="outline" className="text-[10px]">
+                  {o.status}
+                </Badge>
               </div>
-              <p className="text-sm">
-                {o.items.join(' · ')}
-              </p>
               <p className="text-xs text-muted-foreground">
-                {o.store} · {tOrd('staff')} {o.staffName}
+                {storeName(o.store_id)} · {o.business_date}
               </p>
             </div>
             <div className="flex items-center gap-3">
-              <Badge variant="outline" className="text-[11px]">
-                {o.paymentMethod}
-              </Badge>
               <span className="font-mono text-base font-semibold tabular-nums">
-                {formatMoneyCents(o.amountCents)}
+                {formatMoneyCents(o.total_cents)}
               </span>
             </div>
           </CardContent>
         </Card>
       ))}
     </div>
-  );
-}
-
-function PointsTab({
-  points,
-  ledger,
-  locale,
-  memberId,
-  onAdjust
-}: {
-  points: number;
-  ledger: PointsLedgerRow[];
-  locale: string;
-  memberId: string;
-  onAdjust: Parameters<typeof PointsDialog>[0]['onCommit'];
-}) {
-  const tPoints = useTranslations('members.points');
-  const kindLabel: Record<PointsLedgerRow['kind'], string> = {
-    earn: tPoints('earn'),
-    redeem: tPoints('redeem'),
-    adjust: tPoints('adjust')
-  };
-  const kindTone: Record<PointsLedgerRow['kind'], 'success' | 'default' | 'outline'> = {
-    earn: 'success',
-    redeem: 'default',
-    adjust: 'outline'
-  };
-  return (
-    <div className="space-y-4" id="points">
-      <Card>
-        <CardContent className="flex flex-col items-start justify-between gap-3 p-6 sm:flex-row sm:items-end">
-          <div>
-            <CardDescription className="text-[11px] uppercase tracking-wide">
-              {tPoints('balance')}
-            </CardDescription>
-            <CardTitle className="mt-1 font-mono text-4xl font-semibold tabular-nums">
-              {points.toLocaleString(locale === 'zh-CN' ? 'zh-SG' : 'en-SG')}
-            </CardTitle>
-          </div>
-          <PointsDialog memberId={memberId} onCommit={onAdjust} />
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardContent className="space-y-4 p-6">
-          <h3 className="font-serif text-lg">{tPoints('ledger')}</h3>
-          <ol className="space-y-3">
-            {ledger
-              .slice()
-              .reverse()
-              .map((row) => {
-                const sign = row.delta > 0 ? '+' : '';
-                return (
-                  <li
-                    key={row.id}
-                    className="flex items-center justify-between rounded-md border border-border/70 bg-surface/40 p-3"
-                  >
-                    <div className="min-w-0 space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Badge variant={kindTone[row.kind]} className="text-[11px]">
-                          {kindLabel[row.kind]}
-                        </Badge>
-                        <span className="text-xs text-muted-foreground tabular-nums">
-                          {formatDate(row.at, locale)}
-                        </span>
-                      </div>
-                      <p className="text-sm text-foreground-soft">{row.note}</p>
-                    </div>
-                    <div className="text-right">
-                      <p
-                        className={cn(
-                          'font-mono text-sm font-semibold tabular-nums',
-                          row.delta > 0 ? 'text-success' : 'text-foreground'
-                        )}
-                      >
-                        {sign}
-                        {row.delta.toLocaleString(locale === 'zh-CN' ? 'zh-SG' : 'en-SG')}
-                      </p>
-                      <p className="font-mono text-[11px] text-muted-foreground tabular-nums">
-                        {tPoints('after')} {row.balanceAfter.toLocaleString()}
-                      </p>
-                    </div>
-                  </li>
-                );
-              })}
-          </ol>
-        </CardContent>
-      </Card>
-    </div>
-  );
-}
-
-function TagsTab({
-  tags,
-  locale,
-  onSave
-}: {
-  tags: string[];
-  locale: string;
-  onSave: (next: string[]) => void;
-}) {
-  const t = useTranslations('members');
-  return (
-    <Card>
-      <CardContent className="space-y-4 p-6" id="tags">
-        <div className="flex items-center justify-between gap-2">
-          <div className="space-y-1">
-            <CardTitle className="text-base">{t('tags')}</CardTitle>
-            <CardDescription>
-              {t('tagSheet.selected', { n: tags.length })}
-            </CardDescription>
-          </div>
-          <TagSheet initial={tags} locale={locale} onCommit={onSave} />
-        </div>
-        {tags.length === 0 ? (
-          <p className="text-xs text-muted-foreground">{t('noTags')}</p>
-        ) : (
-          <div className="flex flex-wrap gap-2">
-            {tags.map((tag) => (
-              <Badge key={tag} className="bg-primary/10 text-primary" variant="outline">
-                <TagsIcon className="mr-1 size-3" />
-                {tag}
-              </Badge>
-            ))}
-          </div>
-        )}
-      </CardContent>
-    </Card>
   );
 }

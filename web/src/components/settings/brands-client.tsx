@@ -7,6 +7,7 @@
  */
 
 import { useState } from 'react';
+import { toast } from 'sonner';
 import { Facebook, MessageCircle, Edit2, Check, X } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -25,8 +26,7 @@ interface Props {
   entities: EntityRow[];
 }
 
-export function BrandsClient({ entities: initial }: Props) {
-  const [entities, setEntities] = useState(initial);
+export function BrandsClient({ entities }: Props) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState<EditState>({ brand_name: '', fb_page_id: '', wa_business_account_id: '' });
 
@@ -39,19 +39,10 @@ export function BrandsClient({ entities: initial }: Props) {
     });
   };
 
-  const save = (id: string) => {
-    setEntities((prev) =>
-      prev.map((e) =>
-        e.id === id
-          ? {
-              ...e,
-              brand_name: draft.brand_name,
-              fb_page_id: draft.fb_page_id || null,
-              wa_business_account_id: draft.wa_business_account_id || null
-            }
-          : e
-      )
-    );
+  const save = () => {
+    // P1-5: no brands endpoint exists in the backend. Don't fake a local-only
+    // save — tell the operator the feature is pending and close the editor.
+    toast.warning('后端待建：品牌设置暂不能保存');
     setEditingId(null);
   };
 
@@ -109,7 +100,7 @@ export function BrandsClient({ entities: initial }: Props) {
                     />
                   </div>
                   <div className="flex gap-2">
-                    <Button size="sm" className="h-7 gap-1 text-xs" onClick={() => save(entity.id)}>
+                    <Button size="sm" className="h-7 gap-1 text-xs" onClick={() => save()}>
                       <Check className="size-3.5" /> 保存
                     </Button>
                     <Button size="sm" variant="outline" className="h-7 gap-1 text-xs" onClick={cancel}>

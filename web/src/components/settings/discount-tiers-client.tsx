@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { toast } from 'sonner';
 import { Percent, Edit2, Check, X } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -20,8 +21,7 @@ interface Props {
   tiers: DiscountTierRow[];
 }
 
-export function DiscountTiersClient({ tiers: initial }: Props) {
-  const [tiers, setTiers] = useState(initial);
+export function DiscountTiersClient({ tiers }: Props) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState<DraftState>({ label: '', min_spend_cents: 0, discount_bps: 0 });
 
@@ -30,8 +30,9 @@ export function DiscountTiersClient({ tiers: initial }: Props) {
     setDraft({ label: t.label, min_spend_cents: t.min_spend_cents, discount_bps: t.discount_bps });
   };
 
-  const save = (id: string) => {
-    setTiers((prev) => prev.map((t) => (t.id === id ? { ...t, ...draft } : t)));
+  const save = () => {
+    // P1-5: no discount-tiers endpoint in the backend. Don't fake a local save.
+    toast.warning('后端待建：折扣层级暂不能保存');
     setEditingId(null);
   };
 
@@ -95,7 +96,7 @@ export function DiscountTiersClient({ tiers: initial }: Props) {
                 <div className="flex gap-1">
                   {isEditing ? (
                     <>
-                      <Button size="icon" variant="ghost" className="size-7" onClick={() => save(tier.id)}>
+                      <Button size="icon" variant="ghost" className="size-7" onClick={() => save()}>
                         <Check className="size-3.5 text-success" />
                       </Button>
                       <Button size="icon" variant="ghost" className="size-7" onClick={() => setEditingId(null)}>

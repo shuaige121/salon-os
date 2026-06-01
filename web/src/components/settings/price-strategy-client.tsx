@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { toast } from 'sonner';
 import { TrendingUp, ToggleLeft, ToggleRight } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -18,13 +18,10 @@ interface Props {
   strategies: PriceStrategyRow[];
 }
 
-export function PriceStrategyClient({ strategies: initial }: Props) {
-  const [strategies, setStrategies] = useState(initial);
-
-  const toggle = (id: string) => {
-    setStrategies((prev) =>
-      prev.map((s) => (s.id === id ? { ...s, active: !s.active } : s))
-    );
+export function PriceStrategyClient({ strategies }: Props) {
+  // P1-5: no price-strategy endpoint in the backend. Don't fake a local toggle.
+  const toggle = () => {
+    toast.warning('后端待建：价格策略启停暂不能保存');
   };
 
   return (
@@ -51,7 +48,7 @@ export function PriceStrategyClient({ strategies: initial }: Props) {
               size="icon"
               variant="ghost"
               className="size-8"
-              onClick={() => toggle(s.id)}
+              onClick={() => toggle()}
               aria-label={s.active ? '停用' : '启用'}
             >
               {s.active ? (

@@ -25,22 +25,32 @@ import {
   SelectValue
 } from '@/components/ui/select';
 import { formatMoneyCents } from '@/lib/format';
+import { apiFetch, ApiError } from '@/lib/api/client';
 
 /**
- * Top-up dialog. UI-only optimistic update — real POST /customerRecord/topup
- * lands in Phase 3 (backend). Pass `onCommit` to mutate the local state
- * (detail page does `setBalance(old + amount + gift)` on success).
+ * Top-up dialog (P1-2/P1-3 · live).
+ *
+ * Pre-P1-2 this was a pure local `setState` optimistic update that never
+ * reached the backend (audit: "充值/积分弹窗假成功不落库"). It now POSTs to
+ * `POST /api/cards/:id/adjust` — the live card-ledger endpoint — using the
+ * member's primary `cardId`. The endpoint records a single signed
+ * `amount_cents` against the card and requires a non-empty `reason`; we fold
+ * the optional "gift" amount into the credited total and describe it in the
+ * reason string. On success the caller's `onDone` refetches the member so the
+ * balance + ledger reflect the real row. When the member has no card the
+ * trigger is disabled and a toast explains why (audit: "该会员无储值卡").
  */
 export function TopupDialog({
-  memberId,
-  onCommit,
+  cardId,
+  onDone,
   trigger
 }: {
-  memberId: string;
-  onCommit: (next: { amountCents: number; giftCents: number; note: string; paymentMethod: string }) => void;
+  /** Primary member card id; null when the member has no stored-value card. */
+  cardId: string | null;
+  /** Called after a successful adjust so the page can refetch. */
+  onDone?: () => void;
   trigger?: React.ReactNode;
 }) {
-  void memberId; // referenced for future API wiring
   const t = useTranslations('members');
   const tDlg = useTranslations('members.topupDialog');
   const tMethods = useTranslations('members.topupDialog.methods');
@@ -66,33 +76,64 @@ export function TopupDialog({
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!canSubmit) return;
-    setSubmitting(true);
+    if (!cardId) {
+      toast.error(t('noCardTitle'));
+      return;
+    }
     const amountCents = Math.round(amountNum * 100);
     const giftCents = Math.round(giftNum * 100);
-    // optimistic — mutate immediately
-    onCommit({
-      amountCents,
-      giftCents,
-      note,
-      paymentMethod: method
-    });
-    await new Promise((r) => setTimeout(r, 200));
-    setSubmitting(false);
-    toast.success(
-      tDlg('success', {
-        amount: formatMoneyCents(amountCents),
-        gift: formatMoneyCents(giftCents)
-      })
-    );
-    setOpen(false);
-    reset();
+    const creditCents = amountCents + giftCents;
+    // The adjust endpoint requires a reason; describe the topup (+ gift) so the
+    // ledger row is self-explanatory.
+    const reasonParts = [
+      `topup ${formatMoneyCents(amountCents)} via ${method}`
+    ];
+    if (giftCents > 0) reasonParts.push(`gift ${formatMoneyCents(giftCents)}`);
+    if (note.trim()) reasonParts.push(note.trim());
+    const reason = reasonParts.join(' · ');
+
+    setSubmitting(true);
+    try {
+      await apiFetch(`/api/cards/${encodeURIComponent(cardId)}/adjust`, {
+        method: 'POST',
+        body: JSON.stringify({ amount_cents: creditCents, reason })
+      });
+      toast.success(
+        tDlg('success', {
+          amount: formatMoneyCents(amountCents),
+          gift: formatMoneyCents(giftCents)
+        })
+      );
+      setOpen(false);
+      reset();
+      onDone?.();
+    } catch (err) {
+      const msg =
+        err instanceof ApiError
+          ? err.message
+          : err instanceof Error
+            ? err.message
+            : 'topup failed';
+      toast.error(msg);
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         {trigger ?? (
-          <Button className="gap-2">
+          <Button
+            className="gap-2"
+            disabled={!cardId}
+            onClick={(e) => {
+              if (!cardId) {
+                e.preventDefault();
+                toast.error(t('noCardTitle'));
+              }
+            }}
+          >
             <Wallet className="size-4" />
             {t('topup')}
           </Button>

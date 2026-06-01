@@ -30,13 +30,19 @@ interface DiscountApplyFormProps {
   locale: 'zh-CN' | 'en';
   /** Gross total of the current order (cents) */
   grossCents: number;
+  /**
+   * Submit the request. Resolves `true` only when the backend POST succeeded —
+   * the form flips to its "pending" confirmation only then, so a 404 / network
+   * failure no longer shows a fake "submitted" screen (P1-1). Parent surfaces
+   * the error toast.
+   */
   onSubmit: (params: {
     mode: DiscountMode;
     value: number;
     discountCents: number;
     reason: string;
     routedTo: ApprovalRole;
-  }) => void;
+  }) => Promise<boolean>;
   onCancel: () => void;
 }
 
@@ -63,6 +69,7 @@ export function DiscountApplyForm({
   const [rawValue, setRawValue] = useState('');
   const [reason, setReason] = useState('');
   const [submitted, setSubmitted] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
   // Derived values
   const numericValue = parseFloat(rawValue) || 0;
@@ -89,16 +96,22 @@ export function DiscountApplyForm({
 
   const isValid = discountCents > 0 && reason.trim().length >= 4 && routedTo !== null;
 
-  const handleSubmit = () => {
-    if (!isValid || !routedTo) return;
-    setSubmitted(true);
-    onSubmit({
-      mode,
-      value: mode === 'pct' ? numericValue : discountCents,
-      discountCents,
-      reason: reason.trim(),
-      routedTo
-    });
+  const handleSubmit = async () => {
+    if (!isValid || !routedTo || submitting) return;
+    setSubmitting(true);
+    try {
+      const ok = await onSubmit({
+        mode,
+        value: mode === 'pct' ? numericValue : discountCents,
+        discountCents,
+        reason: reason.trim(),
+        routedTo
+      });
+      // Only show the pending confirmation when the request actually persisted.
+      if (ok) setSubmitted(true);
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   if (submitted) {
@@ -225,7 +238,7 @@ export function DiscountApplyForm({
         </Button>
         <Button
           onClick={handleSubmit}
-          disabled={!isValid}
+          disabled={!isValid || submitting}
           className="flex-1"
         >
           {t('action.submit')}

@@ -805,6 +805,30 @@ CREATE TABLE IF NOT EXISTS refunds (
 CREATE INDEX IF NOT EXISTS idx_refunds_order ON refunds(order_id);
 CREATE INDEX IF NOT EXISTS idx_refunds_store ON refunds(store_id, created_at);
 
+-- Discount approval workflow (P0-7). A discount request is raised at POS (or
+-- against an existing open order) and must be approved by a store_manager/owner
+-- before it is applied. order_id is nullable for pre-order quote requests.
+CREATE TABLE IF NOT EXISTS discount_approvals (
+  id TEXT PRIMARY KEY,
+  order_id TEXT REFERENCES orders(id),
+  store_id TEXT NOT NULL REFERENCES stores(id),
+  requested_by TEXT NOT NULL REFERENCES users(id),
+  amount_cents INTEGER NOT NULL DEFAULT 0,
+  percent_bps INTEGER NOT NULL DEFAULT 0,
+  reason TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
+  approved_by TEXT REFERENCES users(id),
+  approved_at TEXT,
+  decision_reason TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  CHECK (amount_cents >= 0),
+  CHECK (percent_bps >= 0)
+);
+CREATE INDEX IF NOT EXISTS idx_discount_approvals_store ON discount_approvals(store_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_discount_approvals_order ON discount_approvals(order_id);
+CREATE INDEX IF NOT EXISTS idx_discount_approvals_status ON discount_approvals(status, created_at DESC);
+
 -- ============================================================================
 -- Commission and payroll
 -- ============================================================================

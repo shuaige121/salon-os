@@ -11,7 +11,9 @@
 | 看什么 | 去哪 |
 |---|---|
 | 🤝 **交接文档** · 当前状态/运行栈/坑/凭据/验证 · **接手先读这份** | [`docs/HANDOFF.md`](./docs/HANDOFF.md) |
-| 📦 **待办合同** · 5 份独立可丢给 agent 的任务包 | [`docs/contracts/`](./docs/contracts/) |
+| 🔍 **全系统审计** · 6 P0 + 32 P1(阻碍项已修, 状态见 HANDOFF §0) | [`docs/AUDIT-2026-06-01.md`](./docs/AUDIT-2026-06-01.md) |
+| 🧰 **Codex 用法/老毛病** · 怎么让 codex:codex-rescue 不 hang | [`docs/CODEX-NOTES.md`](./docs/CODEX-NOTES.md) |
+| 📦 **待办合同** · 独立可丢给 agent 的任务包(C1–C7) | [`docs/contracts/`](./docs/contracts/) |
 | 📌 新版精简规格 · 当前单一真相源 | [`docs/lean-os/README.md`](./docs/lean-os/README.md) |
 | 🧭 **全功能详解** · 13 域 ×(功能/权限/链路/储存/合规)+ 角色权限矩阵 | [`docs/SYSTEM-FUNCTIONALITY.md`](./docs/SYSTEM-FUNCTIONALITY.md) |
 | 🇸🇬 **薪酬合规** · CPF/levy/SDL/quota 官方费率 + 缴纳流程 | [`docs/SG-PAYROLL-COMPLIANCE.md`](./docs/SG-PAYROLL-COMPLIANCE.md) |

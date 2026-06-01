@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { toast } from 'sonner';
 import { Building, Edit2, Check, X, Plus } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -12,13 +13,13 @@ interface Props {
   departments: DepartmentRow[];
 }
 
-export function DepartmentsClient({ departments: initial }: Props) {
-  const [departments, setDepartments] = useState(initial);
+export function DepartmentsClient({ departments }: Props) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftName, setDraftName] = useState('');
 
-  const save = (id: string) => {
-    setDepartments((prev) => prev.map((d) => (d.id === id ? { ...d, name: draftName } : d)));
+  const save = () => {
+    // P1-5: no departments endpoint in the backend. Don't fake a local save.
+    toast.warning('后端待建：部门设置暂不能保存');
     setEditingId(null);
   };
 
@@ -46,7 +47,7 @@ export function DepartmentsClient({ departments: initial }: Props) {
                 <div className="flex items-center gap-2">
                   {isEditing ? (
                     <>
-                      <Button size="icon" variant="ghost" className="size-7" onClick={() => save(dept.id)}>
+                      <Button size="icon" variant="ghost" className="size-7" onClick={() => save()}>
                         <Check className="size-3.5 text-success" />
                       </Button>
                       <Button size="icon" variant="ghost" className="size-7" onClick={() => setEditingId(null)}>

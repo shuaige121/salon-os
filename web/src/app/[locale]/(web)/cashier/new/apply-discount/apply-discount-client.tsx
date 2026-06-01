@@ -62,17 +62,19 @@ export function ApplyDiscountClient({
   const pendingCount =
     myRequests.data?.items.filter((a) => a.status === 'pending').length ?? 0;
 
-  const handleSubmit = (params: {
+  const handleSubmit = async (params: {
     mode: DiscountMode;
     value: number;
     discountCents: number;
     reason: string;
     routedTo: ApprovalRole;
-  }) => {
+  }): Promise<boolean> => {
     // POST real request. The server recomputes routed_to_role from gross ×
     // pct — we pass routedTo only as UI transparency (tier badge preview).
-    create.mutate(
-      {
+    // Returns whether the POST succeeded so the form only shows its "pending"
+    // confirmation on a real persisted request (P1-1 — no fake success).
+    try {
+      const res = await create.mutateAsync({
         mode: params.mode,
         value: params.value,
         discount_cents: params.discountCents,
@@ -80,23 +82,19 @@ export function ApplyDiscountClient({
         reason: params.reason,
         store_id: '__self__', // server falls back to JWT storeId on empty/placeholder
         order_id: null
-      },
-      {
-        onSuccess: (res) => {
-          setLastSubmitted({ id: res.id, routedTo: res.routed_to_role });
-          toast.success(
-            t('toast.submitted', {
-              role: t(
-                `role.${res.routed_to_role}` as Parameters<typeof t>[0]
-              )
-            })
-          );
-        },
-        onError: (err) => {
-          toast.error(t('toast.submitError'), { description: err.message });
-        }
-      }
-    );
+      });
+      setLastSubmitted({ id: res.id, routedTo: res.routed_to_role });
+      toast.success(
+        t('toast.submitted', {
+          role: t(`role.${res.routed_to_role}` as Parameters<typeof t>[0])
+        })
+      );
+      return true;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      toast.error(t('toast.submitError'), { description: message });
+      return false;
+    }
   };
 
   const handleCancel = () => {

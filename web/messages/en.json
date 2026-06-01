@@ -771,7 +771,20 @@
       "note": "Note",
       "submit": "Create",
       "success": "Created member {name}"
-    }
+    },
+    "loading": "Loading…",
+    "loadErrorTitle": "Failed to load",
+    "loadErrorBody": "Could not load member: {msg}",
+    "notFoundTitle": "Member not found",
+    "notFoundBody": "This member may have been removed, or you lack permission to view it.",
+    "noCardTitle": "No stored-value card",
+    "noCardBody": "Open a card for this member before topping up or adjusting balance.",
+    "noPointsBackend": "Loyalty points not yet wired",
+    "noRfm": "No RFM rating",
+    "noCountCardBackend": "Count cards not yet wired",
+    "noPointsLedgerBackend": "Points ledger not yet wired",
+    "dash": "—",
+    "noTagsBackend": "Tags not yet wired (will not persist)"
   },
   "placeholder": {
     "comingSoon": "Coming soon",
@@ -1448,7 +1461,8 @@
     "payrollSubtitle": "Payroll cycle · cutoff / payday",
     "staffCostsSubtitle": "Base salary / levy / employer CPF",
     "thresholdsSubtitle": "Big-ticket dual-sign / auto-approve",
-    "costGuardSubtitle": "Cost guard (read-only)"
+    "costGuardSubtitle": "Cost guard (read-only)",
+    "backendPending": "Backend not built yet — cannot save"
   },
   "complaints": {
     "title": "Complaints",

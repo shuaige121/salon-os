@@ -50,8 +50,12 @@ export function TagSheet({
   };
 
   const save = () => {
+    // No customer-tags column/endpoint exists in the backend yet. Reflect the
+    // selection in the in-memory view (`onCommit`) so the UI stays consistent
+    // for this session, but tell the operator it is not persisted rather than
+    // faking a successful save (audit P0-6: "别用假数据填 / 别静默假成功").
     onCommit(Array.from(selected));
-    toast.success(tSheet('save'));
+    toast.warning(t('noTagsBackend'));
     setOpen(false);
   };
 

@@ -442,6 +442,24 @@ async function currentGstRate(c: Ctx): Promise<number> {
 }
 
 async function recalcOrder(c: Ctx, orderId: string): Promise<Row | null> {
+  // P0-1: Imported legacy orders carry their authoritative totals in the order
+  // header but have NO order_items (the migration only landed order heads). A
+  // SUM-from-items recalc would zero out total_cents and destroy historical
+  // revenue. So: if the order is a legacy import (legacy_id NOT NULL) and has no
+  // active order_items, return the existing row untouched — never recompute,
+  // never UPDATE. This protects all recalcOrder callers (payments/close/refund/
+  // void/checkout/create idempotent path).
+  const head = await first<{ legacy_id: string | null }>(c, "SELECT legacy_id FROM orders WHERE id = ?", orderId);
+  if (head && head.legacy_id != null) {
+    const activeItems = await first<{ n: number }>(
+      c,
+      "SELECT COUNT(*) AS n FROM order_items WHERE order_id = ? AND status != 'voided'",
+      orderId
+    );
+    if (Number(activeItems?.n ?? 0) === 0) {
+      return first<Row>(c, "SELECT * FROM orders WHERE id = ?", orderId);
+    }
+  }
   const items = await all<{
     gross_cents: number;
     discount_cents: number;
@@ -774,11 +792,90 @@ function registerAuth(app: App): void {
     if (user instanceof Response) return user;
     return c.json({ total: 0, items: [] });
   });
+  // P0-7: discount approval workflow (real persistence, replaces the empty
+  // stub). List is store-scoped; create raises a pending request; approve/reject
+  // is store_manager/owner only.
   app.get("/api/discount-approvals", async (c) => {
     const user = await guard(c, ALL_ROLES);
     if (user instanceof Response) return user;
-    return c.json({ total: 0, items: [] });
+    const limit = Math.min(Number(c.req.query("limit") ?? 100), 500);
+    const statusQ = c.req.query("status");
+    const statusFilter = statusQ && ["pending", "approved", "rejected"].includes(statusQ) ? statusQ : null;
+    const scope = scopeForStore(user, requestedStoreId(c));
+    if (scope instanceof Response) return scope;
+    const storeScope = storeScopeSql(scope, "da.store_id");
+    const statusClause = statusFilter ? " AND da.status = ?" : "";
+    const rows = await all<Row>(
+      c,
+      `SELECT da.*, u.display_name AS requested_by_name
+       FROM discount_approvals da
+       LEFT JOIN users u ON u.id = da.requested_by
+       WHERE 1 = 1${storeScope.sql}${statusClause}
+       ORDER BY da.created_at DESC LIMIT ?`,
+      ...storeScope.values,
+      ...(statusFilter ? [statusFilter] : []),
+      limit
+    );
+    return c.json({ ok: true, total: rows.length, items: rows });
   });
+  app.post("/api/discount-approvals", async (c) => {
+    const user = await guard(c, ["owner", "area_manager", "store_manager", "cashier"]);
+    if (user instanceof Response) return user;
+    const body = await readBody(c);
+    const reason = str(body, "reason");
+    if (!reason) return jsonError(c, 422, "REASON_REQUIRED");
+    const storeId = str(body, "store_id") ?? primaryStoreId(user.storeIds);
+    if (!storeId || !storeAllowed(user, storeId)) return jsonError(c, 403, "SCOPE_MISMATCH");
+    // Codex P0: 校验 store 存在(owner 传不存在 store 会 FK 崩)。
+    const storeExists = await first<{ id: string }>(c, "SELECT id FROM stores WHERE id = ?", storeId);
+    if (!storeExists) return jsonError(c, 422, "STORE_NOT_FOUND");
+    const orderId = str(body, "order_id");
+    if (orderId) {
+      const ord = await first<{ store_id: string }>(c, "SELECT store_id FROM orders WHERE id = ?", orderId);
+      if (!ord) return jsonError(c, 422, "ORDER_NOT_FOUND");
+      // Codex P0: 折扣审批的 store 必须 = 该订单所属 store(防跨店审批 A 店订单)。
+      if (ord.store_id !== storeId) return jsonError(c, 422, "STORE_ORDER_MISMATCH");
+      if (!storeAllowed(user, ord.store_id)) return jsonError(c, 403, "SCOPE_MISMATCH");
+    }
+    const id = newId("discapp");
+    const row = await insertRow(c, "discount_approvals", {
+      id,
+      order_id: orderId,
+      store_id: storeId,
+      requested_by: user.id,
+      amount_cents: Math.max(0, int(body, "amount_cents")),
+      percent_bps: Math.max(0, int(body, "percent_bps")),
+      reason,
+      status: "pending",
+      created_at: nowIso(),
+      updated_at: nowIso()
+    });
+    await audit(c, { action: "discount.request", subjectType: "discount_approval", subjectId: id, storeId, reason, newJson: row });
+    return c.json({ ok: true, discount_approval: await first<Row>(c, "SELECT * FROM discount_approvals WHERE id = ?", id) }, 201);
+  });
+  for (const [path, decision, action] of [
+    ["/api/discount-approvals/:id/approve", "approved", "discount.approve"],
+    ["/api/discount-approvals/:id/reject", "rejected", "discount.reject"]
+  ] as const) {
+    app.post(path, async (c) => {
+      const user = await guard(c, ["owner", "area_manager", "store_manager"]);
+      if (user instanceof Response) return user;
+      const id = c.req.param("id");
+      const da = await first<{ id: string; store_id: string; status: string }>(c, "SELECT id, store_id, status FROM discount_approvals WHERE id = ?", id);
+      if (!da) return jsonError(c, 404, "NOT_FOUND");
+      if (!storeAllowed(user, da.store_id)) return jsonError(c, 403, "SCOPE_MISMATCH");
+      if (da.status !== "pending") return jsonError(c, 409, "NOT_PENDING");
+      const body = await readBody(c);
+      await patchRow(c, "discount_approvals", id, {
+        status: decision,
+        approved_by: user.id,
+        approved_at: nowIso(),
+        decision_reason: str(body, "reason") ?? undefined
+      });
+      await audit(c, { action, subjectType: "discount_approval", subjectId: id, storeId: da.store_id, newJson: { status: decision } });
+      return c.json({ ok: true, discount_approval: await first<Row>(c, "SELECT * FROM discount_approvals WHERE id = ?", id) });
+    });
+  }
   app.get("/api/reports/staff/performance", async (c) => {
     const user = await guard(c, ["owner", "area_manager", "store_manager", "payroll_admin", "accountant"]);
     if (user instanceof Response) return user;
@@ -1251,6 +1348,9 @@ function registerAppointments(app: App): void {
 }
 
 function registerOrders(app: App): void {
+  // P2-2: register the static export route BEFORE /api/orders/:id so the `:id`
+  // matcher does not swallow `export`.
+  app.get("/api/orders/export", exportStub);
   app.get("/api/orders", async (c) => {
     const user = await guard(c, ["owner", "area_manager", "store_manager", "cashier", "accountant"]);
     if (user instanceof Response) return user;
@@ -1420,17 +1520,19 @@ function registerOrders(app: App): void {
       pmId = pm ? (pm.id as string) : null;
     }
     if (!pmId) return jsonError(c, 422, "NO_PAYMENT_METHOD");
+    // Codex P0: 卡扣减先做条件 UPDATE + 校验 changes()===1, 再记 payment。防 TOCTOU——
+    // 预校验 SELECT 与扣减之间余额可能被并发改, 之前把扣减放进 batch 又不查 changes,
+    // 会出现"扣 0 行却照记 posted payment"。只有真正扣成功才继续。
+    let balAfter = 0;
+    if (cardIdPre) {
+      const debit = await c.env.DB.prepare("UPDATE member_cards SET balance_cents = balance_cents - ?, total_spend_cents = total_spend_cents + ?, updated_at = ? WHERE id = ? AND customer_id = ? AND balance_cents >= ?").bind(amount, amount, nowIso(), cardIdPre, order.customer_id, amount).run();
+      if (!debit.meta || debit.meta.changes !== 1) return jsonError(c, 422, "CARD_INVALID_OR_INSUFFICIENT");
+      const cardRow = await first<{ balance_cents: number }>(c, "SELECT balance_cents FROM member_cards WHERE id = ?", cardIdPre);
+      balAfter = cardRow ? Number(cardRow.balance_cents) : 0;
+    }
     const payStmts: any[] = [];
     payStmts.push(c.env.DB.prepare("INSERT INTO payments (id, order_id, store_id, payment_method_id, card_id, amount_cents, reference_no, paid_at, status, created_by, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)").bind(paymentId, id, order.store_id, pmId, cardIdPre ?? null, amount, str(body, "reference_no") ?? null, str(body, "paid_at") ?? nowIso(), "posted", user.id, nowIso(), nowIso()));
     if (cardIdPre) {
-      const cardRow = await first<{ balance_cents: number }>(c, "SELECT balance_cents FROM member_cards WHERE id = ?", cardIdPre);
-      // balance_after_cents must be the POST-debit balance, i.e. current balance
-      // minus the spend amount — not the pre-debit balance. This mirrors the
-      // re-read used in createCardTxn. (Concurrency caveat: this snapshot can be
-      // stale under a racing write; the conditional UPDATE below still enforces
-      // balance_cents >= amount, so the recorded value can never go negative.)
-      const balAfter = Number(cardRow ? cardRow.balance_cents : 0) - amount;
-      payStmts.push(c.env.DB.prepare("UPDATE member_cards SET balance_cents = balance_cents - ?, total_spend_cents = total_spend_cents + ?, updated_at = ? WHERE id = ? AND customer_id = ? AND balance_cents >= ?").bind(amount, amount, nowIso(), cardIdPre, order.customer_id, amount));
       payStmts.push(c.env.DB.prepare("INSERT INTO card_transactions (id, card_id, customer_id, store_id, order_id, payment_id, txn_type, amount_cents, bonus_amount_cents, balance_after_cents, reason, created_by, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)").bind(newId("cardtxn"), cardIdPre, order.customer_id, order.store_id, id, paymentId, "spend", -amount, 0, balAfter, "order payment", user.id, nowIso()));
     }
     await c.env.DB.batch(payStmts);
@@ -1476,33 +1578,74 @@ function registerOrders(app: App): void {
     if (!storeAllowed(user, order.store_id as string)) return jsonError(c, 403, "SCOPE_MISMATCH");
     const paidRow = await first<{ paid: number }>(c, "SELECT COALESCE(SUM(amount_cents),0) AS paid FROM payments WHERE order_id = ? AND status = 'posted'", id);
     const refundedRow = await first<{ r: number }>(c, "SELECT COALESCE(SUM(amount_cents),0) AS r FROM refunds WHERE order_id = ? AND status = 'refunded'", id);
-    const refundable = Number(paidRow ? paidRow.paid : 0) - Number(refundedRow ? refundedRow.r : 0);
+    const paid = Number(paidRow ? paidRow.paid : 0);
+    const refundable = paid - Number(refundedRow ? refundedRow.r : 0);
     if (amount > refundable) return jsonError(c, 422, "REFUND_EXCEEDS_PAID");
+    const paymentIdRef = str(body, "payment_id");
+    // P0-5: figure out how much of this refund must go BACK ONTO A MEMBER CARD
+    // before we write the refund row. Refunds may only credit a card by the
+    // portion that was actually paid with that card on THIS order, never the
+    // cash/other portion. We compute the card-refund plan up front and cap it by
+    // the card's remaining net spend on this order (spend − prior card refunds).
+    type CardRefundPlan = { cardId: string; paymentId: string | null; amount: number };
+    const cardPlan: CardRefundPlan[] = [];
+    if (order.customer_id) {
+      // Per-card spend on this order (positive cents), minus refunds already
+      // credited back to that card for this order.
+      const cardSpend = await all<{ card_id: string; spent: number; already_refunded: number }>(
+        c,
+        `SELECT p.card_id AS card_id,
+                COALESCE(SUM(p.amount_cents), 0) AS spent,
+                COALESCE((SELECT SUM(ct.amount_cents) FROM card_transactions ct
+                          WHERE ct.order_id = ? AND ct.card_id = p.card_id AND ct.txn_type = 'refund'), 0) AS already_refunded
+         FROM payments p
+         WHERE p.order_id = ? AND p.status = 'posted' AND p.card_id IS NOT NULL
+           ${paymentIdRef ? "AND p.id = ?" : ""}
+         GROUP BY p.card_id`,
+        ...(paymentIdRef ? [id, id, paymentIdRef] : [id, id])
+      );
+      let remaining = amount;
+      for (const cs of cardSpend) {
+        if (remaining <= 0) break;
+        const cardRefundable = Math.max(0, Number(cs.spent) - Number(cs.already_refunded));
+        const give = Math.min(remaining, cardRefundable);
+        if (give > 0) {
+          cardPlan.push({ cardId: cs.card_id, paymentId: paymentIdRef, amount: give });
+          remaining -= give;
+        }
+      }
+    }
     const refundId = newId("ref");
-    await insertRow(c, "refunds", {
-      id: refundId,
-      order_id: id,
-      payment_id: str(body, "payment_id"),
-      store_id: order.store_id,
-      amount_cents: amount,
-      reason,
-      status: "refunded",
-      requested_by: user.id,
-      approved_by: user.id,
-      approved_at: nowIso(),
-      refunded_at: nowIso(),
-      created_at: nowIso(),
-      updated_at: nowIso()
-    });
+    // P2-4: atomic guard against concurrent over-refund. The INSERT only lands
+    // when (already-refunded + this amount) <= paid. Two racing identical
+    // refunds: only the one whose SELECT still sees enough headroom inserts a
+    // row; we verify changes()===1 and 409 otherwise. No read-then-write gap.
+    const now = nowIso();
+    const ins = await c.env.DB.prepare(
+      `INSERT INTO refunds
+         (id, order_id, payment_id, store_id, amount_cents, reason, status,
+          requested_by, approved_by, approved_at, refunded_at, created_at, updated_at)
+       SELECT ?, ?, ?, ?, ?, ?, 'refunded', ?, ?, ?, ?, ?, ?
+       WHERE (SELECT COALESCE(SUM(amount_cents), 0) FROM refunds
+              WHERE order_id = ? AND status = 'refunded') + ?
+             <= (SELECT COALESCE(SUM(amount_cents), 0) FROM payments
+                 WHERE order_id = ? AND status = 'posted')`
+    )
+      .bind(
+        refundId, id, paymentIdRef ?? null, order.store_id, amount, reason,
+        user.id, user.id, now, now, now, now,
+        id, amount, id
+      )
+      .run();
+    if (!ins.meta || ins.meta.changes !== 1) return jsonError(c, 409, "REFUND_EXCEEDS_PAID");
     await c.env.DB.prepare("UPDATE commission_entries SET status = 'voided', commission_cents = 0, updated_at = ? WHERE order_id = ?")
       .bind(nowIso(), id)
       .run();
-    const cardPay = await first<{ card_id: string }>(c, "SELECT card_id FROM payments WHERE order_id = ? AND card_id IS NOT NULL AND status = 'posted' LIMIT 1", id);
-    if (cardPay && cardPay.card_id && order.customer_id) {
-      await createCardTxn(c, cardPay.card_id, order.customer_id as string, order.store_id as string, id, null, "refund", amount, "order refund", user.id);
+    for (const plan of cardPlan) {
+      await createCardTxn(c, plan.cardId, order.customer_id as string, order.store_id as string, id, plan.paymentId, "refund", plan.amount, "order refund (card portion)", user.id);
     }
     if (amount >= refundable) { await patchRow(c, "orders", id, { status: "refunded" }); }
-    await audit(c, { action: "order.refund", subjectType: "refund", subjectId: refundId, storeId: order.store_id as string, reason, newJson: { amount_cents: amount } });
+    await audit(c, { action: "order.refund", subjectType: "refund", subjectId: refundId, storeId: order.store_id as string, reason, newJson: { amount_cents: amount, card_refund_cents: cardPlan.reduce((a, p) => a + p.amount, 0) } });
     return c.json({ ok: true, refund: await first<Row>(c, "SELECT * FROM refunds WHERE id = ?", refundId), order: await recalcOrder(c, id) });
   });
 
@@ -1516,6 +1659,8 @@ function registerOrders(app: App): void {
     const order = await first<Row>(c, "SELECT * FROM orders WHERE id = ?", id);
     if (!order) return jsonError(c, 404, "NOT_FOUND");
     if (!storeAllowed(user, order.store_id as string)) return jsonError(c, 403, "SCOPE_MISMATCH");
+    // Codex P0: 拒绝对已作废/已退款订单再 void(否则每次 void 都重复给卡退款)。
+    if (order.status === "voided" || order.status === "refunded") return jsonError(c, 422, "ORDER_ALREADY_FINALIZED");
     await c.env.DB.batch([
       c.env.DB.prepare("UPDATE orders SET status = 'voided', voided_at = ?, voided_by = ?, void_reason = ?, updated_at = ? WHERE id = ?").bind(nowIso(), user.id, reason, nowIso(), id),
       c.env.DB.prepare("UPDATE payments SET status = 'voided', voided_at = ?, voided_by = ?, void_reason = ?, updated_at = ? WHERE order_id = ?").bind(nowIso(), user.id, reason, nowIso(), id),
@@ -1580,8 +1725,11 @@ const mockProvider: PaymentProvider = {
     return { externalRef, qrData, checkoutUrl, raw: { sandbox: true, method, amountCents } };
   },
   async verifyWebhook({ c, headers, rawBody }) {
-    // 沙箱鉴权:若设置了 MOCK_WEBHOOK_SECRET,回调头 x-mock-secret 必须匹配。
-    const secret = (c.env as unknown as Record<string, string>).MOCK_WEBHOOK_SECRET;
+    // 沙箱鉴权。Codex P0: 生产环境禁止无密钥的 mock(否则任意 JSON 可伪造 paid webhook);
+    // 仅 dev/sandbox(APP_ENV != production)允许无密钥。设了密钥则必须 x-mock-secret 匹配。
+    const env = c.env as unknown as Record<string, string>;
+    const secret = env.MOCK_WEBHOOK_SECRET;
+    if (env.APP_ENV === "production" && !secret) return { valid: false };
     if (secret && headers["x-mock-secret"] !== secret) return { valid: false };
     let p: Record<string, unknown> = {};
     try {
@@ -1911,11 +2059,12 @@ function registerPayments(app: App): void {
     // webhook 无登录态:用发起 checkout 的收银员作为这笔付款的 actor(满足 users FK)
     const actorId = (intent.created_by as string | null) ?? (order.created_by as string);
     const paymentId = newId("pay");
-    // 标记 intent paid(WHERE status='pending' 防并发重复)+ 写真实 payments 行,原子
-    await c.env.DB.batch([
-      c.env.DB.prepare("UPDATE payment_intents SET status = 'paid', raw_json = ?, updated_at = ? WHERE id = ? AND status = 'pending'").bind(rawBody, nowIso(), intent.id),
-      c.env.DB.prepare("INSERT INTO payments (id, order_id, store_id, payment_method_id, card_id, amount_cents, reference_no, paid_at, status, created_by, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)").bind(paymentId, order.id, order.store_id, pmId, null, amount, verified.externalRef, nowIso(), "posted", actorId, nowIso(), nowIso()),
-    ]);
+    // Codex P0 幂等: 先原子翻 intent pending→paid 并校验 changes()===1。只有真正翻成功的
+    // 那一次请求才继续写 payment + 结单;并发重投因 WHERE status='pending' 只一条命中,
+    // 其余 changes()===0 直接当 already 返回, 杜绝重复 posted payment。
+    const flip = await c.env.DB.prepare("UPDATE payment_intents SET status = 'paid', raw_json = ?, updated_at = ? WHERE id = ? AND status = 'pending'").bind(rawBody, nowIso(), intent.id).run();
+    if (!flip.meta || flip.meta.changes !== 1) return c.json({ ok: true, already: true });
+    await c.env.DB.prepare("INSERT INTO payments (id, order_id, store_id, payment_method_id, card_id, amount_cents, reference_no, paid_at, status, created_by, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)").bind(paymentId, order.id, order.store_id, pmId, null, amount, verified.externalRef, nowIso(), "posted", actorId, nowIso(), nowIso()).run();
     const recalced = await recalcOrder(c, order.id as string);
     if (recalced && Number(recalced.balance_due_cents) <= 0) {
       await patchRow(c, "orders", order.id as string, { status: "closed", closed_at: nowIso() });
@@ -1938,7 +2087,10 @@ async function createCardTxn(
   type: string,
   amount: number,
   reason: string,
-  userId: string
+  userId: string,
+  // P1-3: optional bonus value (positive) credited to bonus_balance_cents on
+  // topup/adjustment. Ignored for spend (spend draws bonus first, see below).
+  bonusAmount = 0
 ): Promise<Row> {
   const card = await first<{ balance_cents: number; bonus_balance_cents: number }>(
     c,
@@ -1946,11 +2098,30 @@ async function createCardTxn(
     cardId
   );
   if (!card) throw new Error("CARD_NOT_FOUND");
-  const upd = await c.env.DB.prepare(
-    "UPDATE member_cards SET balance_cents = balance_cents + ?, total_topup_cents = total_topup_cents + ?, total_spend_cents = total_spend_cents + ?, updated_at = ? WHERE id = ? AND customer_id = ? AND balance_cents + ? >= 0"
-  ).bind(amount, amount > 0 ? amount : 0, amount < 0 ? -amount : 0, nowIso(), cardId, customerId, amount).run();
+  let upd;
+  if (amount < 0) {
+    // P1-3: spend (negative amount) draws down BONUS first, then principal
+    // balance. Split the spend across the two buckets; both CHECKs (>= 0) and
+    // the customer-ownership guard are enforced atomically in the UPDATE so a
+    // racing write can never push either bucket negative.
+    const spend = -amount;
+    const bonusAvail = Number(card.bonus_balance_cents ?? 0);
+    const fromBonus = Math.min(spend, bonusAvail);
+    const fromBalance = spend - fromBonus;
+    upd = await c.env.DB.prepare(
+      "UPDATE member_cards SET balance_cents = balance_cents - ?, bonus_balance_cents = bonus_balance_cents - ?, total_spend_cents = total_spend_cents + ?, updated_at = ? WHERE id = ? AND customer_id = ? AND balance_cents - ? >= 0 AND bonus_balance_cents - ? >= 0"
+    ).bind(fromBalance, fromBonus, spend, nowIso(), cardId, customerId, fromBalance, fromBonus).run();
+  } else {
+    // topup / refund / adjustment (>= 0). Principal grows by `amount`; bonus
+    // grows by `bonusAmount` (e.g. promotional gift on a topup). total_topup
+    // tracks principal contributions only.
+    const bonus = Math.max(0, bonusAmount);
+    upd = await c.env.DB.prepare(
+      "UPDATE member_cards SET balance_cents = balance_cents + ?, bonus_balance_cents = bonus_balance_cents + ?, total_topup_cents = total_topup_cents + ?, updated_at = ? WHERE id = ? AND customer_id = ? AND balance_cents + ? >= 0"
+    ).bind(amount, bonus, amount, nowIso(), cardId, customerId, amount).run();
+  }
   if (!upd.meta || upd.meta.changes !== 1) throw new Error("CARD_BALANCE_NEGATIVE_OR_OWNERSHIP");
-  const afterRow = await first<{ balance_cents: number }>(c, "SELECT balance_cents FROM member_cards WHERE id = ?", cardId);
+  const afterRow = await first<{ balance_cents: number; bonus_balance_cents: number }>(c, "SELECT balance_cents, bonus_balance_cents FROM member_cards WHERE id = ?", cardId);
   const nextBalance = afterRow ? Number(afterRow.balance_cents) : 0;
   return insertRow(c, "card_transactions", {
     id: newId("cardtxn"),
@@ -1961,7 +2132,7 @@ async function createCardTxn(
     payment_id: paymentId,
     txn_type: type,
     amount_cents: amount,
-    bonus_amount_cents: 0,
+    bonus_amount_cents: amount < 0 ? 0 : Math.max(0, bonusAmount),
     balance_after_cents: nextBalance,
     reason,
     created_by: userId,
@@ -2066,11 +2237,33 @@ function registerCustomers(app: App): void {
     const reason = str(body, "reason");
     if (!reason) return jsonError(c, 422, "REASON_REQUIRED");
     const cardId = c.req.param("id");
-    const card = await first<{ customer_id: string; store_id: string }>(c, "SELECT customer_id, store_id FROM member_cards WHERE id = ?", cardId);
+    // P1-4: card must belong to a real customer (ownership confirmed below via
+    // createCardTxn's `customer_id = ?` guard, and balance read here).
+    const card = await first<{ customer_id: string; store_id: string; balance_cents: number; bonus_balance_cents: number }>(
+      c,
+      "SELECT customer_id, store_id, balance_cents, bonus_balance_cents FROM member_cards WHERE id = ?",
+      cardId
+    );
     if (!card) return jsonError(c, 404, "NOT_FOUND");
     if (!storeAllowed(user, card.store_id)) return jsonError(c, 403, "SCOPE_MISMATCH");
+    const amount = int(body, "amount_cents");
+    const bonusAmount = Math.max(0, int(body, "bonus_value_cents"));
+    // P1-4: a negative adjustment may never exceed the spendable balance
+    // (principal + bonus). Reject with an explicit 422 instead of letting the
+    // atomic UPDATE silently no-op into a 409.
+    if (amount < 0) {
+      const spendable = Number(card.balance_cents) + Number(card.bonus_balance_cents);
+      if (-amount > spendable) return jsonError(c, 422, "ADJUST_EXCEEDS_BALANCE");
+    }
+    // P1-4: large positive credits require owner approval. Anyone scoped to the
+    // store can do small corrections; only owner can inflate a card by a large
+    // amount (guards against arbitrary balance creation).
+    const totalPositive = Math.max(0, amount) + bonusAmount;
+    if (totalPositive > CARD_ADJUST_OWNER_THRESHOLD_CENTS && !isGlobalStoreUser(user)) {
+      return jsonError(c, 403, "OWNER_APPROVAL_REQUIRED");
+    }
     try {
-      const txn = await createCardTxn(c, cardId, card.customer_id, card.store_id, null, null, "adjustment", int(body, "amount_cents"), reason, user.id);
+      const txn = await createCardTxn(c, cardId, card.customer_id, card.store_id, null, null, "adjustment", amount, reason, user.id, bonusAmount);
       await audit(c, { action: "card.adjust", subjectType: "member_card", subjectId: cardId, storeId: card.store_id, reason, newJson: txn });
       return c.json({ ok: true, transaction: txn, card: await first<Row>(c, "SELECT * FROM member_cards WHERE id = ?", cardId) });
     } catch (e) {
@@ -2078,6 +2271,9 @@ function registerCustomers(app: App): void {
     }
   });
 }
+
+// P1-4: positive card adjustments above this threshold (S$2,000) require owner.
+const CARD_ADJUST_OWNER_THRESHOLD_CENTS = 200000;
 
 function staffScopeSql(scope: StoreScope): { sql: string; values: string[] } {
   if (scope.all) return { sql: "", values: [] };
@@ -2117,6 +2313,9 @@ async function staffAllowed(c: Ctx, user: SessionUser, staffId: string): Promise
 }
 
 function registerStaffAttendance(app: App): void {
+  // P2-1: register the static export route BEFORE /api/staff/:id so the `:id`
+  // matcher does not swallow `export`.
+  app.get("/api/staff/export", exportStub);
   app.get("/api/staff", async (c) => {
     const user = await guard(c, ["owner", "area_manager", "store_manager", "payroll_admin", "accountant"]);
     if (user instanceof Response) return user;
@@ -2552,7 +2751,28 @@ function registerCommissionPayroll(app: App): void {
   app.get("/api/payroll/runs", async (c) => {
     const user = await guard(c, ["owner", "payroll_admin", "accountant"]);
     if (user instanceof Response) return user;
-    return c.json({ ok: true, payroll_runs: await listTable(c, "payroll_runs", "period_start DESC") });
+    const limit = Math.min(Number(c.req.query("limit") ?? 100), 500);
+    // P0-9: non-owner only sees runs in their entity scope; if the run is
+    // store-pinned it must also be in the user's store scope (store_id IS NULL
+    // is an entity-wide run). Empty entity scope → 403 SCOPE_REQUIRED.
+    if (isGlobalStoreUser(user)) {
+      return c.json({ ok: true, payroll_runs: await listTable(c, "payroll_runs", "period_start DESC") });
+    }
+    if (user.entityIds.length === 0) return jsonError(c, 403, "SCOPE_REQUIRED");
+    const entityPlaceholders = user.entityIds.map(() => "?").join(", ");
+    const storeClause = user.storeIds.length > 0
+      ? `(store_id IS NULL OR store_id IN (${user.storeIds.map(() => "?").join(", ")}))`
+      : "store_id IS NULL";
+    const rows = await all<Row>(
+      c,
+      `SELECT * FROM payroll_runs
+       WHERE entity_id IN (${entityPlaceholders}) AND ${storeClause}
+       ORDER BY period_start DESC LIMIT ?`,
+      ...user.entityIds,
+      ...user.storeIds,
+      limit
+    );
+    return c.json({ ok: true, payroll_runs: rows });
   });
 
   app.post("/api/payroll/runs", async (c) => {
@@ -2563,11 +2783,17 @@ function registerCommissionPayroll(app: App): void {
     const periodStart = str(body, "period_start");
     const periodEnd = str(body, "period_end");
     if (!entityId || !periodStart || !periodEnd) return jsonError(c, 422, "ENTITY_PERIOD_REQUIRED");
+    // Codex P0: 非 owner 创建 run 也必须在自己 entity/store 范围内, 否则可给任意法人建薪资。
+    const newStoreId = str(body, "store_id");
+    if (!isGlobalStoreUser(user)) {
+      if (!user.entityIds.includes(entityId)) return jsonError(c, 403, "SCOPE_MISMATCH");
+      if (newStoreId && !user.storeIds.includes(newStoreId)) return jsonError(c, 403, "SCOPE_MISMATCH");
+    }
     const runId = newId("payrun");
     await insertRow(c, "payroll_runs", {
       id: runId,
       entity_id: entityId,
-      store_id: str(body, "store_id"),
+      store_id: newStoreId,
       period_start: periodStart,
       period_end: periodEnd,
       status: "draft",
@@ -2796,7 +3022,36 @@ async function buildPayrollItems(c: Ctx, runId: string): Promise<void> {
     // CPF 附加工资基数不取负(扣款不产生负 CPF;cpf_applicable 扣款只把基数降到 0 为止)
     const additionalWage = Math.max(0, comm + adjCpfBase);
     const cpfOw = calcCpf(basic, cpfStatus, staff.date_of_birth, true);
-    const cpfAw = calcCpf(additionalWage, cpfStatus, staff.date_of_birth, false);
+    // P0-4: Additional Wage (AW) attracts CPF only up to the Additional Wage
+    // Ceiling = annual CPF wage ceiling (S$102,000) minus the year-to-date
+    // Ordinary Wage already subject to CPF. Compute YTD OW for this staff from
+    // prior payroll runs in the SAME calendar year (period_end year), excluding
+    // the current run (recalc deletes & rebuilds this run's cpf rows). Then the
+    // AW base for CPF = min(AW, max(0, 10,200,000 − ytdOw)).
+    const periodYear = run.period_end.slice(0, 4);
+    const ytdOwRow = await first<{ ow: number }>(
+      c,
+      `SELECT COALESCE(SUM(cc.ordinary_wage_cents), 0) AS ow
+       FROM cpf_calculations cc
+       JOIN payroll_items pit ON pit.id = cc.payroll_item_id
+       JOIN payroll_runs pr ON pr.id = pit.payroll_run_id
+       WHERE cc.staff_id = ?
+         AND pr.id != ?
+         AND pr.status != 'voided'
+         AND pr.period_end < ?
+         AND substr(pr.period_end, 1, 4) = ?`,
+      staff.id,
+      runId,
+      run.period_start,
+      periodYear
+    );
+    const ytdOw = Number(ytdOwRow?.ow ?? 0);
+    // Add the current month's OW (capped at the monthly OW ceiling, matching
+    // what calcCpf used) into the YTD before computing the remaining AW room.
+    const currentOw = Math.min(basic, CPF_OW_CEILING_CENTS);
+    const awCeilingRemaining = Math.max(0, CPF_ANNUAL_WAGE_CEILING_CENTS - ytdOw - currentOw);
+    const cpfAwBase = Math.min(additionalWage, awCeilingRemaining);
+    const cpfAw = calcCpf(cpfAwBase, cpfStatus, staff.date_of_birth, false);
     const cpf = { employee: cpfOw.employee + cpfAw.employee, employer: cpfOw.employer + cpfAw.employer, ageBand: cpfOw.ageBand };
     // SDL base is basic + commission + sdl-applicable adjustments.
     const sdlWage = Math.max(0, basic + comm + adjSdlBase);
@@ -2859,8 +3114,10 @@ async function buildPayrollItems(c: Ctx, runId: string): Promise<void> {
       rule_version_id: "manual_current_cpf",
       cpf_status: term?.cpf_status ?? "exempt",
       age_band: cpf.ageBand,
-      ordinary_wage_cents: Math.min(basic, 740000),
-      additional_wage_cents: additionalWage,
+      ordinary_wage_cents: Math.min(basic, CPF_OW_CEILING_CENTS),
+      // Record the AW base that actually attracted CPF (after the annual AW
+      // ceiling cap), not the raw additional wage. (P0-4)
+      additional_wage_cents: cpfAwBase,
       total_wage_cents: gross,
       total_cpf_cents: cpf.employee + cpf.employer,
       employee_cpf_cents: cpf.employee,
@@ -3096,6 +3353,9 @@ function calcActualStaffCost(input: {
 // citizen/PR≥3年(Table 1)、PR第1年 G/G(Table 2)、PR第2年 G/G(Table 3)。
 // 注:低薪过渡档(月薪 $50–$750 部分缴)尚未实现, 见 docs/SG-PAYROLL-COMPLIANCE.md。
 const CPF_OW_CEILING_CENTS = 800000;
+// Annual CPF wage ceiling (S$102,000). Used to cap the Additional Wage that
+// attracts CPF: AW ceiling = annual ceiling − YTD Ordinary Wage. (P0-4)
+const CPF_ANNUAL_WAGE_CEILING_CENTS = 10200000;
 // 列序: [≤55, >55–60, >60–65, >65–70, >70];每格 [employerBps, employeeBps]
 const CPF_TABLE1: [number, number][] = [[1700, 2000], [1600, 1800], [1250, 1250], [900, 750], [750, 500]]; // 公民 / PR≥3年
 const CPF_TABLE2: [number, number][] = [[400, 500], [400, 500], [350, 500], [350, 500], [350, 500]]; // PR 第1年 G/G
@@ -3225,18 +3485,57 @@ function registerReportsSettings(app: App): void {
   app.get("/api/reports/payroll", async (c) => {
     const user = await guard(c, ["owner", "payroll_admin", "accountant"]);
     if (user instanceof Response) return user;
+    // P0-8: non-owner must be scoped to their own entities (payroll_items.entity_id);
+    // empty entity scope → 403 SCOPE_REQUIRED. owner is global.
+    let scopeSql = "";
+    const scopeValues: string[] = [];
+    if (!isGlobalStoreUser(user)) {
+      if (user.entityIds.length === 0) return jsonError(c, 403, "SCOPE_REQUIRED");
+      scopeSql = ` AND pi.entity_id IN (${user.entityIds.map(() => "?").join(", ")})`;
+      scopeValues.push(...user.entityIds);
+      // Codex P0: 同 entity 内还要按 store 限(否则泄露店内其他店的 payroll_items)。
+      if (user.storeIds.length > 0) {
+        scopeSql += ` AND (pi.primary_store_id IS NULL OR pi.primary_store_id IN (${user.storeIds.map(() => "?").join(", ")}))`;
+        scopeValues.push(...user.storeIds);
+      }
+    }
     const rows = await all<Row>(
       c,
       `SELECT pi.*, s.preferred_name
        FROM payroll_items pi JOIN staff s ON s.id = pi.staff_id
-       ORDER BY pi.created_at DESC LIMIT 500`
+       WHERE 1 = 1${scopeSql}
+       ORDER BY pi.created_at DESC LIMIT 500`,
+      ...scopeValues
     );
     return c.json({ ok: true, rows });
   });
   app.get("/api/audit", async (c) => {
     const user = await guard(c, ["owner", "accountant", "payroll_admin"]);
     if (user instanceof Response) return user;
-    return c.json({ ok: true, audit_logs: await listTable(c, "audit_logs", "occurred_at DESC") });
+    const limit = Math.min(Number(c.req.query("limit") ?? 100), 500);
+    // P2-5: non-owner only sees audit rows inside their store/entity scope.
+    // Global NULL+NULL rows (no store_id and no entity_id) are owner-only.
+    if (isGlobalStoreUser(user)) {
+      return c.json({ ok: true, audit_logs: await listTable(c, "audit_logs", "occurred_at DESC") });
+    }
+    const clauses: string[] = [];
+    const values: string[] = [];
+    if (user.storeIds.length > 0) {
+      clauses.push(`store_id IN (${user.storeIds.map(() => "?").join(", ")})`);
+      values.push(...user.storeIds);
+    }
+    if (user.entityIds.length > 0) {
+      clauses.push(`entity_id IN (${user.entityIds.map(() => "?").join(", ")})`);
+      values.push(...user.entityIds);
+    }
+    if (clauses.length === 0) return jsonError(c, 403, "SCOPE_REQUIRED");
+    const rows = await all<Row>(
+      c,
+      `SELECT * FROM audit_logs WHERE (${clauses.join(" OR ")}) ORDER BY occurred_at DESC LIMIT ?`,
+      ...values,
+      limit
+    );
+    return c.json({ ok: true, audit_logs: rows });
   });
 
   app.get("/api/settings/stores", async (c) => {
@@ -3382,6 +3681,51 @@ function registerReportsSettings(app: App): void {
     await audit(c, { action: "auth.password_reset", subjectType: "user", subjectId: id });
     return c.json({ ok: true, temporary_password: temporaryPassword, must_change_password: true });
   });
+  // P1-6: user detail (roles + store access) for the admin user drawer.
+  app.get("/api/users/:id", async (c) => {
+    const user = await guard(c, ["owner", "area_manager"]);
+    if (user instanceof Response) return user;
+    const id = c.req.param("id");
+    const target = await first<Row>(
+      c,
+      "SELECT id, login_name, display_name, phone_e164, email, status, last_login_at, staff_id, password_changed_at, created_at, updated_at FROM users WHERE id = ?",
+      id
+    );
+    if (!target) return jsonError(c, 404, "NOT_FOUND");
+    return c.json({
+      ok: true,
+      user: target,
+      roles: await all<Row>(c, "SELECT id, role, scope_type, scope_id, granted_by, granted_at, expires_at FROM user_roles WHERE user_id = ? ORDER BY role", id),
+      store_access: await all<Row>(c, "SELECT id, store_id, access_level, can_pos, can_manage_appointments, can_manage_staff, can_view_reports, can_run_payroll FROM user_store_access WHERE user_id = ? ORDER BY store_id", id)
+    });
+  });
+  // P1-6: deactivate / reactivate. owner-only; bumps session_version so any
+  // live session for a deactivated user is invalidated. Uses 'disabled' (the
+  // users.status CHECK allows only active/locked/disabled — there is no
+  // 'inactive' value in the schema).
+  app.post("/api/users/:id/deactivate", async (c) => {
+    const user = await guard(c, ["owner"]);
+    if (user instanceof Response) return user;
+    const id = c.req.param("id");
+    if (id === user.id) return jsonError(c, 422, "CANNOT_DEACTIVATE_SELF");
+    const target = await first<{ id: string; status: string; session_version: number }>(c, "SELECT id, status, session_version FROM users WHERE id = ?", id);
+    if (!target) return jsonError(c, 404, "NOT_FOUND");
+    await c.env.DB.prepare("UPDATE users SET status = 'disabled', session_version = ?, updated_at = ? WHERE id = ?")
+      .bind(Number(target.session_version ?? 0) + 1, nowIso(), id)
+      .run();
+    await audit(c, { action: "auth.user_deactivated", subjectType: "user", subjectId: id, oldJson: { status: target.status }, newJson: { status: "disabled" } });
+    return c.json({ ok: true, user: await first<Row>(c, "SELECT id, login_name, display_name, status, updated_at FROM users WHERE id = ?", id) });
+  });
+  app.post("/api/users/:id/reactivate", async (c) => {
+    const user = await guard(c, ["owner"]);
+    if (user instanceof Response) return user;
+    const id = c.req.param("id");
+    const target = await first<{ id: string; status: string }>(c, "SELECT id, status FROM users WHERE id = ?", id);
+    if (!target) return jsonError(c, 404, "NOT_FOUND");
+    await patchRow(c, "users", id, { status: "active" });
+    await audit(c, { action: "auth.user_reactivated", subjectType: "user", subjectId: id, oldJson: { status: target.status }, newJson: { status: "active" } });
+    return c.json({ ok: true, user: await first<Row>(c, "SELECT id, login_name, display_name, status, updated_at FROM users WHERE id = ?", id) });
+  });
 
   app.get("/api/catalog", async (c) => {
     const user = await guard(c, ["owner", "area_manager", "store_manager", "cashier"]);
@@ -3403,8 +3747,6 @@ function registerReportsSettings(app: App): void {
   app.post("/api/settings/payment-methods", async (c) => createOrUpdateSimple(c, "payment_methods", "settings.change", "payment_method", ["owner", "accountant"]));
 
   for (const exportPath of [
-    "/api/orders/export",
-    "/api/staff/export",
     "/api/attendance/export",
     "/api/commission/export",
     "/api/payroll/runs/:id/export-bank",
@@ -3414,12 +3756,18 @@ function registerReportsSettings(app: App): void {
     "/api/reports/payroll/export",
     "/api/audit/export"
   ]) {
-    app.get(exportPath, async (c) => {
-      const user = await guard(c, ["owner", "area_manager", "store_manager", "payroll_admin", "accountant"]);
-      if (user instanceof Response) return user;
-      return c.json({ ok: true, export_url: null, message: "Export job contract is registered; file generation is next step." });
-    });
+    app.get(exportPath, exportStub);
   }
+}
+
+// Shared export-contract stub. P2-1/P2-2: /api/orders/export and
+// /api/staff/export are registered inside registerOrders / registerStaffAttendance
+// BEFORE their `/:id` routes so the static `export` segment is not swallowed by
+// the `:id` param matcher. They reuse this handler.
+async function exportStub(c: Ctx) {
+  const user = await guard(c, ["owner", "area_manager", "store_manager", "payroll_admin", "accountant"]);
+  if (user instanceof Response) return user;
+  return c.json({ ok: true, export_url: null, message: "Export job contract is registered; file generation is next step." });
 }
 
 async function reportRevenue(c: Ctx, kind: "daily" | "revenue") {

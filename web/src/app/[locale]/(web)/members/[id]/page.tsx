@@ -1,19 +1,18 @@
-import { getMember, MOCK_MEMBERS } from '@/lib/fixtures/members';
 import { MemberDetailClient } from './member-detail-client';
 
 /**
- * C3 member detail page. Falls back to the first fixture when the id is
- * unknown so demo URLs (`/members/anything`) stay 200 pre-backend. The real
- * page will hit `/customerRecord/detail` with 404 on miss.
+ * Member detail page (P0-6 · de-mock).
  *
- * D2 follow-up: the list page is now live (`/api/members`), but the detail
- * page still needs per-member aggregates the list does not return (RFM,
- * balance, tags, points, card transactions). A `/api/members/:id` endpoint
- * is out of D2's contract surface; keeping the detail fixture intact until a
- * dedicated detail contract lands. Staff can still click through — the ids
- * on the live list won't match the fixture rows, so `getMember()` returns
- * undefined and we fall through to the first fixture row. The NewMemberDialog
- * flow still uses the fixture path for the same reason.
+ * Pre-P0-6 this page fell back to `MOCK_MEMBERS[0]` for unknown ids so every
+ * `/members/<id>` URL rendered fabricated balance / points / tags / card
+ * transactions (audit P0-6: "余额/积分/标签/储值卡流水/消费单全部 MOCK").
+ *
+ * Now a thin RSC shell: it only unwraps the Next 15 `params` promise and hands
+ * the real customer id to `MemberDetailClient`, which fetches
+ * `GET /api/customers/:id` via `useCustomerDetail` (TanStack Query). Missing
+ * ids render the real 404 card; fields the backend does not compute (RFM /
+ * loyalty points / tags) render an empty state instead of mock values. This
+ * mirrors the client-driven pattern already used by the bills detail page.
  */
 export default async function MemberDetailPage({
   params
@@ -21,10 +20,5 @@ export default async function MemberDetailPage({
   params: Promise<{ locale: string; id: string }>;
 }) {
   const { locale, id } = await params;
-  const member = getMember(id) ?? MOCK_MEMBERS[0];
-  if (!member) {
-    // Empty fixture would be a build-time error; satisfy TS.
-    throw new Error('No members in fixture — seed web/src/lib/fixtures/members.ts');
-  }
-  return <MemberDetailClient member={member} locale={locale} />;
+  return <MemberDetailClient memberId={id} locale={locale} />;
 }

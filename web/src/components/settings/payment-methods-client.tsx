@@ -1,7 +1,7 @@
 'use client';
 
-import { useState } from 'react';
-import { CreditCard, ToggleLeft, ToggleRight } from 'lucide-react';
+import { toast } from 'sonner';
+import { ToggleLeft, ToggleRight } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -19,11 +19,13 @@ interface Props {
   methods: PaymentMethodRow[];
 }
 
-export function PaymentMethodsClient({ methods: initial }: Props) {
-  const [methods, setMethods] = useState(initial);
-
-  const toggle = (id: string) => {
-    setMethods((prev) => prev.map((m) => (m.id === id ? { ...m, active: !m.active } : m)));
+export function PaymentMethodsClient({ methods }: Props) {
+  // P1-5: backend exposes only an insert-only `POST /api/settings/payment-methods`
+  // (no toggle/PATCH path), and this view is fixture-fed in the canonical demo
+  // tree, so a real toggle here can't persist cleanly. Surface "backend pending"
+  // instead of faking a local-only success.
+  const toggle = () => {
+    toast.warning('后端待建：支付方式启停暂不能保存');
   };
 
   return (
@@ -60,7 +62,7 @@ export function PaymentMethodsClient({ methods: initial }: Props) {
                   size="icon"
                   variant="ghost"
                   className="size-7"
-                  onClick={() => toggle(m.id)}
+                  onClick={() => toggle()}
                   aria-label={m.active ? '停用' : '启用'}
                 >
                   {m.active ? (

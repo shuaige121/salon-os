@@ -18,35 +18,40 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 
+/**
+ * Points adjust dialog (P1-2 · graceful degrade).
+ *
+ * Pre-P1-2 this faked success with a pure local `setState`. Unlike top-up,
+ * there is NO loyalty-points endpoint or column anywhere in the backend
+ * (`api/src/lean/routes.ts` / `schema.sql` have no points/loyalty surface),
+ * so we must NOT silently fake success and must NOT misuse the card-money
+ * endpoint `POST /api/cards/:id/adjust` (that mutates stored value, not
+ * points). The form still validates input but the submit shows an explicit
+ * "backend not wired yet" toast instead of pretending it persisted — per the
+ * audit rule "别静默假成功也别 404 崩".
+ */
 export function PointsDialog({
-  memberId,
-  onCommit,
   trigger
 }: {
-  memberId: string;
-  onCommit: (delta: number, reason: string) => void;
   trigger?: React.ReactNode;
 }) {
-  void memberId;
   const t = useTranslations('members');
   const tDlg = useTranslations('members.pointsDialog');
   const tCommon = useTranslations('common');
   const [open, setOpen] = React.useState(false);
   const [delta, setDelta] = React.useState('');
   const [reason, setReason] = React.useState('');
-  const [submitting, setSubmitting] = React.useState(false);
 
   const deltaNum = Number(delta);
-  const canSubmit = Number.isFinite(deltaNum) && deltaNum !== 0 && reason.trim().length > 0;
+  const canSubmit =
+    Number.isFinite(deltaNum) && deltaNum !== 0 && reason.trim().length > 0;
 
-  const onSubmit = async (e: React.FormEvent) => {
+  const onSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!canSubmit) return;
-    setSubmitting(true);
-    onCommit(Math.round(deltaNum), reason.trim());
-    await new Promise((r) => setTimeout(r, 200));
-    setSubmitting(false);
-    toast.success(tDlg('success'));
+    // No points endpoint exists; do not fabricate a success or touch the card
+    // ledger. Tell the operator the feature is pending.
+    toast.warning(t('noPointsBackend'));
     setOpen(false);
     setDelta('');
     setReason('');
@@ -65,7 +70,7 @@ export function PointsDialog({
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{tDlg('title')}</DialogTitle>
-          <DialogDescription>{tDlg('description')}</DialogDescription>
+          <DialogDescription>{t('noPointsBackend')}</DialogDescription>
         </DialogHeader>
         <form onSubmit={onSubmit} className="space-y-4">
           <div className="space-y-2">
@@ -96,8 +101,8 @@ export function PointsDialog({
             <Button type="button" variant="outline" onClick={() => setOpen(false)}>
               {tCommon('cancel')}
             </Button>
-            <Button type="submit" disabled={!canSubmit || submitting}>
-              {submitting ? tCommon('loading') : tDlg('submit')}
+            <Button type="submit" disabled={!canSubmit}>
+              {tDlg('submit')}
             </Button>
           </DialogFooter>
         </form>
