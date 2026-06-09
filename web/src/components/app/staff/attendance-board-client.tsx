@@ -22,10 +22,58 @@ import {
   TableRow
 } from '@/components/ui/table';
 import { type AttendancePunch } from '@/lib/fixtures/staff';
+import useSWR from 'swr';
+import { isLiveMode, swrApi } from '@/lib/api';
 
 interface BoardRow extends AttendancePunch {
   employeeName: string;
   storeName: string;
+}
+
+const sgDate = (d: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Singapore' }).format(d);
+const sgTime = (d: Date) =>
+  new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Singapore',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false
+  }).format(d);
+
+type ApiAtt = {
+  id: string;
+  employee_id: string | null;
+  employee_name: string;
+  store_id: string | null;
+  punched_at: string;
+  kind: string;
+  confidence: number | string;
+  flagged: boolean;
+  signals_json: Record<string, boolean>;
+};
+function apiToBoardRow(a: ApiAtt): BoardRow {
+  const dt = new Date(a.punched_at);
+  const time = sgTime(dt);
+  const sig = a.signals_json || {};
+  return {
+    id: a.id,
+    employeeId: a.employee_id ?? '',
+    storeId: a.store_id ?? '',
+    date: sgDate(dt),
+    clockIn: a.kind === 'out' ? null : time,
+    clockOut: a.kind === 'out' ? time : null,
+    confidence: Number(a.confidence) || 0,
+    flagged: !!a.flagged,
+    missing: [],
+    signals: {
+      ip: sig.ip ?? true,
+      gps: sig.gps ?? true,
+      deviceFp: sig.deviceFp ?? true,
+      cookie: sig.cookie ?? true,
+      ua: sig.ua ?? true
+    },
+    employeeName: a.employee_name ?? '',
+    storeName: a.store_id ?? '—'
+  };
 }
 
 export function AttendanceBoardClient({ rows }: { rows: BoardRow[] }) {
@@ -33,13 +81,16 @@ export function AttendanceBoardClient({ rows }: { rows: BoardRow[] }) {
   const [tab, setTab] = useState<'all' | 'flagged' | 'today'>('flagged');
   const [selected, setSelected] = useState<BoardRow | null>(null);
 
-  const today = '2026-04-22';
+  const live = isLiveMode();
+  const { data: liveResp } = useSWR<{ data: ApiAtt[] }>(live ? '/attendance' : null, swrApi);
+  const sourceRows = liveResp?.data ? liveResp.data.map(apiToBoardRow) : rows;
+  const today = live ? sgDate(new Date()) : '2026-04-22';
 
   const visible = useMemo(() => {
-    if (tab === 'flagged') return rows.filter((r) => r.flagged);
-    if (tab === 'today') return rows.filter((r) => r.date === today);
-    return rows;
-  }, [rows, tab]);
+    if (tab === 'flagged') return sourceRows.filter((r) => r.flagged);
+    if (tab === 'today') return sourceRows.filter((r) => r.date === today);
+    return sourceRows;
+  }, [sourceRows, tab, today]);
 
   return (
     <div className="flex flex-col gap-4">

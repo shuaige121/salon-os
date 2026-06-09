@@ -1,5 +1,6 @@
 import { ClockClient } from '@/components/app/clock/clock-client';
-import { mockAttendance, STAFF_FIXTURES } from '@/lib/fixtures/staff';
+import { mockAttendance } from '@/lib/fixtures/staff';
+import { STAFF_FIXTURES } from '@/lib/fixtures/staff.server';
 
 /**
  * /m/clock — employee handheld PWA (ATTENDANCE-DESIGN §10.2).

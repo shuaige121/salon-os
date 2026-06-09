@@ -13,9 +13,9 @@ import {
   TableRow
 } from '@/components/ui/table';
 import { BindDeviceDialog } from './bind-device-dialog';
-import { mockDevicesFor, type Employee } from '@/lib/fixtures/staff';
+import { mockDevicesFor, type ClientEmployee } from '@/lib/fixtures/staff';
 
-export function DevicesPanel({ employee }: { employee: Employee }) {
+export function DevicesPanel({ employee }: { employee: ClientEmployee }) {
   const t = useTranslations('staff.detail.devices');
   const [bindOpen, setBindOpen] = useState(false);
   const devices = mockDevicesFor(employee);

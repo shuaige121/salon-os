@@ -11,7 +11,7 @@ import {
 } from '@/components/ui/table';
 import { formatCents } from '@/lib/money';
 import {
-  type Employee,
+  type ClientEmployee,
   estTotalCost3yCents,
   monthlyTotalCostCents,
   profit3yCents
@@ -27,7 +27,7 @@ export function SalaryPanel({
   employee,
   locale
 }: {
-  employee: Employee;
+  employee: ClientEmployee;
   locale: string;
 }) {
   const t = useTranslations('staff.detail.salary');

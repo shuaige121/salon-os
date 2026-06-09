@@ -61,7 +61,11 @@ export function TopupDialog({
 
   const amountNum = Number(amount);
   const giftNum = Number(gift) || 0;
-  const canSubmit = Number.isFinite(amountNum) && amountNum > 0;
+  const canSubmit =
+    Number.isFinite(amountNum) &&
+    amountNum > 0 &&
+    Number.isFinite(giftNum) &&
+    giftNum >= 0;
 
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

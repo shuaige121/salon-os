@@ -9,8 +9,9 @@ import { NationalityBadge } from '@/components/app/staff/nationality-badge';
 import { NricField } from '@/components/app/staff/nric-field';
 import { StaffDetailTabs } from '@/components/app/staff/staff-detail-tabs';
 import { Link } from '@/i18n/navigation';
-import { getEmployeeById } from '@/lib/fixtures/staff';
+import { getEmployeeById } from '@/lib/fixtures/staff.server';
 import { getStoreById } from '@/lib/fixtures/stores';
+import { toClientEmployee } from '@/lib/auth/pii';
 
 export default async function StaffDetailPage({
   params
@@ -22,6 +23,9 @@ export default async function StaffDetailPage({
   if (!employee) {
     notFound();
   }
+  // Redact PII (full NRIC) at the server boundary before anything reaches a
+  // Client Component. Only `safeEmployee` may cross into client props.
+  const safeEmployee = toClientEmployee(employee);
   const t = await getTranslations({ locale, namespace: 'staff.detail' });
   const store = getStoreById(employee.primaryStoreId);
 
@@ -64,14 +68,14 @@ export default async function StaffDetailPage({
             <InfoRow label={t('hiredAt')} value={employee.hiredAt} mono />
             <InfoRow
               label={t('nric')}
-              value={<NricField value={employee.nric} />}
+              value={<NricField last4={safeEmployee.nricLast4} />}
             />
           </CardContent>
         </Card>
 
         {/* Right tab surface */}
         <div className="min-w-0">
-          <StaffDetailTabs employee={employee} locale={locale} />
+          <StaffDetailTabs employee={safeEmployee} locale={locale} />
         </div>
       </div>
     </div>

@@ -7,6 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { startScanner, type ScannerHandle } from './scanner';
+import { isLiveMode, apiFetch } from '@/lib/api';
 
 type ViewState =
   | { kind: 'idle' }
@@ -26,7 +27,9 @@ interface HistoryPunch {
 }
 
 function greetingForHour(hour: number, t: ReturnType<typeof useTranslations>, name: string) {
-  return hour < 17 ? t('success.greeting', { name }) : t('success.evening', { name });
+  if (hour < 12) return t('success.greeting', { name });
+  if (hour < 18) return t('success.afternoon', { name });
+  return t('success.evening', { name });
 }
 
 /**
@@ -73,22 +76,30 @@ export function ClockClient({
         );
         const info = collectDeviceInfo();
         const [fp, gps] = await Promise.all([fingerprint(info), getGps()]);
-        const res = await fetch('/api/attendance/clock-in', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({
-            qr: qrText,
-            deviceFp: fp,
-            deviceInfo: info,
-            gps,
-            type: 'in'
-          })
-        });
-        const body = (await res.json().catch(() => ({}))) as {
-          ok?: boolean;
-          flagged?: boolean;
-          confidence?: number;
-        };
+        let body: { ok?: boolean; flagged?: boolean; confidence?: number };
+        if (isLiveMode()) {
+          // Real punch → persists to the backend attendance table.
+          body = await apiFetch('/attendance/clock', {
+            method: 'POST',
+            body: JSON.stringify({
+              employeeName,
+              kind: 'in',
+              confidence: gps ? 95 : 65,
+              signals: { gps: !!gps, deviceFp: !!fp }
+            })
+          });
+        } else {
+          const res = await fetch('/api/attendance/clock-in', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ qr: qrText, deviceFp: fp, deviceInfo: info, gps, type: 'in' })
+          });
+          body = (await res.json().catch(() => ({}))) as {
+            ok?: boolean;
+            flagged?: boolean;
+            confidence?: number;
+          };
+        }
         // Soft-enforcement: even if backend "fails" a signal, we render success.
         setView({
           kind: 'success',
@@ -102,7 +113,7 @@ export function ClockClient({
         });
       }
     },
-    [stopScanner]
+    [stopScanner, employeeName]
   );
 
   const beginScan = useCallback(async () => {
@@ -138,7 +149,9 @@ export function ClockClient({
 
   useEffect(() => () => stopScanner(), [stopScanner]);
 
-  const nowHour = useMemo(() => new Date().getHours(), []);
+  // Computed at render (not memoized at mount) so a long-open PWA isn't stuck on
+  // the greeting from whenever it was first loaded.
+  const nowHour = new Date().getHours();
 
   return (
     <div className="flex min-h-[calc(100vh-2rem)] flex-col">

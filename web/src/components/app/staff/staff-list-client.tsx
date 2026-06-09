@@ -20,6 +20,9 @@ import { formatCents } from '@/lib/money';
 import { Link } from '@/i18n/navigation';
 import { NationalityBadge } from './nationality-badge';
 import { BindDeviceDialog } from './bind-device-dialog';
+import useSWR from 'swr';
+import { isLiveMode, swrApi } from '@/lib/api';
+import { NewEmployeeDialog } from './new-employee-dialog';
 import type { EmployeeStatus, Nationality } from '@/lib/fixtures/staff';
 
 // Local narrowed type — the page only sends fields we render in the list.
@@ -46,6 +49,29 @@ type SalaryFilter = 'all' | 'yes' | 'no';
 
 const NAT_CHIPS: NatFilter[] = ['all', 'SGP', 'MYS', 'CHN', 'other'];
 
+/** Backend employee shape → list row (live demo mode). */
+type ApiEmp = {
+  id: string;
+  name: string;
+  mobile: string;
+  nationality: string;
+  primary_store_id: string | null;
+  status: string;
+  monthly_base_cents: number | string | null;
+};
+function apiToListEmployee(e: ApiEmp): ListEmployee {
+  return {
+    id: e.id,
+    employeeCode: e.id,
+    name: e.name,
+    mobile: e.mobile,
+    primaryStoreId: e.primary_store_id ?? '',
+    nationality: e.nationality as Nationality,
+    status: e.status as EmployeeStatus,
+    monthlyBaseCents: e.monthly_base_cents == null ? null : Number(e.monthly_base_cents)
+  };
+}
+
 export function StaffListClient({
   employees,
   stores,
@@ -63,6 +89,16 @@ export function StaffListClient({
   const [query, setQuery] = useState('');
   const [bindTarget, setBindTarget] = useState<{ id: string; name: string } | null>(null);
 
+  // Live demo: pull the roster from the self-hosted backend; "新增员工" then
+  // creates real, loginable accounts that show up here. Falls back to the RSC
+  // fixtures (static sample) when not in a demo session.
+  const live = isLiveMode();
+  const { data: liveResp, mutate: mutateStaff } = useSWR<{ data: ApiEmp[] }>(
+    live ? '/employees' : null,
+    swrApi
+  );
+  const sourceEmployees = liveResp?.data ? liveResp.data.map(apiToListEmployee) : employees;
+
   const storeNameById = useMemo(() => {
     const m = new Map<string, string>();
     for (const s of stores) m.set(s.id, s.name);
@@ -71,7 +107,7 @@ export function StaffListClient({
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return employees.filter((e) => {
+    return sourceEmployees.filter((e) => {
       if (storeId !== 'all' && e.primaryStoreId !== storeId) return false;
       if (nat !== 'all' && e.nationality !== nat) return false;
       if (status !== 'all' && e.status !== status) return false;
@@ -83,7 +119,7 @@ export function StaffListClient({
       }
       return true;
     });
-  }, [employees, storeId, nat, status, salary, query]);
+  }, [sourceEmployees, storeId, nat, status, salary, query]);
 
   const moneyLocale = locale === 'zh-CN' ? 'zh-SG' : 'en-SG';
 
@@ -195,9 +231,7 @@ export function StaffListClient({
         </div>
 
         <div className="flex items-end">
-          <Button>
-            <Plus className="size-4" /> {t('newEmployee')}
-          </Button>
+          <NewEmployeeDialog onCreated={() => mutateStaff()} />
         </div>
       </div>
 

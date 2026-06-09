@@ -60,8 +60,43 @@ import { RfmBadge, RFM_BUCKETS } from '@/components/members/rfm-badge';
 import { NewMemberDialog } from '@/components/members/new-member-dialog';
 import { useRole } from '@/components/members/use-role';
 import type { Role } from '@salon-os/shared';
+import useSWR from 'swr';
+import { isLiveMode, swrApi } from '@/lib/api';
 
 const PAGE_SIZE = 50;
+
+/** Backend member shape → fixture Member shape (live demo mode). */
+type ApiMember = {
+  id: string;
+  name: string;
+  mobile: string;
+  gender: string | null;
+  store_id: string | null;
+  balance_cents: number | string;
+  points: number | string;
+  rfm_bucket: string | null;
+  joined_at: string | null;
+};
+function apiToMember(m: ApiMember): Member {
+  return {
+    id: m.id,
+    name: m.name,
+    mobile: m.mobile,
+    gender: (m.gender as Member['gender']) ?? 'other',
+    birthday: null,
+    storeId: m.store_id ?? '',
+    staffName: '',
+    balanceCents: Number(m.balance_cents) || 0,
+    consumeCount: 0,
+    lastVisit: m.joined_at,
+    daysAway: 0,
+    daysTo: 0,
+    rfmBucket: (m.rfm_bucket as RfmBucket) ?? 'New',
+    joinedAt: m.joined_at ?? '',
+    tags: [],
+    points: Number(m.points) || 0
+  };
+}
 
 /** Max balance in fixtures — sets slider upper bound. Kept as a constant so
  *  the derived "$X,XXX+" marker doesn't recompute on every render. */
@@ -83,6 +118,15 @@ export default function MembersPage() {
   const [search, setSearch] = React.useState('');
   const [page, setPage] = React.useState(1);
 
+  // Live demo: pull members from the self-hosted backend when logged in via the
+  // demo entry; otherwise fall back to the static sample fixtures.
+  const live = isLiveMode();
+  const { data: liveResp, mutate: mutateMembers } = useSWR<{ data: ApiMember[] }>(
+    live ? '/members' : null,
+    swrApi
+  );
+  const allMembers = liveResp?.data ? liveResp.data.map(apiToMember) : MOCK_MEMBERS;
+
   // debounce 250ms
   React.useEffect(() => {
     const id = setTimeout(() => setSearch(searchRaw.trim().toLowerCase()), 250);
@@ -95,7 +139,7 @@ export default function MembersPage() {
   }, [storeFilter, bucketFilter, minBalance, search]);
 
   const filtered = React.useMemo(() => {
-    return MOCK_MEMBERS.filter((m) => {
+    return allMembers.filter((m) => {
       if (storeFilter !== 'all' && m.storeId !== storeFilter) return false;
       if (bucketFilter.size > 0 && !bucketFilter.has(m.rfmBucket)) return false;
       if (m.balanceCents < minBalance) return false;
@@ -111,7 +155,7 @@ export default function MembersPage() {
       }
       return true;
     }).sort((a, b) => b.balanceCents - a.balanceCents);
-  }, [storeFilter, bucketFilter, minBalance, search]);
+  }, [allMembers, storeFilter, bucketFilter, minBalance, search]);
 
   const visible = filtered.slice(0, page * PAGE_SIZE);
   const hasMore = visible.length < filtered.length;
@@ -150,7 +194,7 @@ export default function MembersPage() {
             {t('total', { total: filtered.length })}
           </p>
         </div>
-        <NewMemberDialog />
+        <NewMemberDialog onCreated={() => mutateMembers()} />
       </header>
 
       {/* Filter bar */}

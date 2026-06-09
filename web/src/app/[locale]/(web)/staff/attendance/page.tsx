@@ -1,6 +1,7 @@
 import { getTranslations } from 'next-intl/server';
 import { AttendanceBoardClient } from '@/components/app/staff/attendance-board-client';
-import { mockAttendance, STAFF_FIXTURES } from '@/lib/fixtures/staff';
+import { mockAttendance } from '@/lib/fixtures/staff';
+import { STAFF_FIXTURES } from '@/lib/fixtures/staff.server';
 import { STORE_FIXTURES } from '@/lib/fixtures/stores';
 
 /**

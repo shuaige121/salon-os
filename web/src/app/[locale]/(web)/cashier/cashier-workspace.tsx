@@ -10,6 +10,7 @@ import { ClockQrDialog } from '@/components/cashier/clock-qr-dialog';
 import { CustomerSearchPanel } from '@/components/cashier/customer-search';
 import { DocTypeTabs } from '@/components/cashier/doc-type-tabs';
 import { PaymentDialog } from '@/components/cashier/payment-dialog';
+import { isLiveMode, apiFetch } from '@/lib/api';
 import { ReceiptPreview } from '@/components/cashier/receipt-preview';
 import { ServicePicker } from '@/components/cashier/service-picker';
 import { SummaryRail } from '@/components/cashier/summary-rail';
@@ -105,7 +106,7 @@ export function CashierWorkspace({
     setPayOpen(true);
   };
 
-  const confirmPayment = (entries: PaymentEntry[]) => {
+  const confirmPayment = async (entries: PaymentEntry[]) => {
     const sn = generateOrderSn();
     const when = formatOrderStamp(locale);
     // Snapshot cart + total BEFORE clearing so the receipt preview renders
@@ -113,11 +114,54 @@ export function CashierWorkspace({
     setLastCartSnapshot(cart);
     setLastTotalCents(subtotalCents);
     setLastPayments(entries);
-    setLastOrderSn(sn);
     setLastCreatedAt(when);
     setPayOpen(false);
+
+    let receiptSn = sn;
+    if (isLiveMode()) {
+      // Persist a REAL order; card_balance payments deduct the member's stored
+      // value server-side in a transaction.
+      try {
+        const res = await apiFetch<{ id: string; memberBalanceCents: number | null }>('/orders', {
+          method: 'POST',
+          body: JSON.stringify({
+            memberId: customer?.id ?? null,
+            storeId:
+              customer?.storeId ??
+              cart.find((l) => l.servingEmployees[0]?.storeId)?.servingEmployees[0]?.storeId ??
+              null,
+            employeeId: cart.find((l) => l.servingEmployees.length > 0)?.servingEmployees[0]?.id ?? null,
+            items: cart.map((l) => ({
+              name: l.service.name,
+              qty: l.quantity,
+              unitPriceCents: l.service.priceCents
+            })),
+            payments: entries.map((e) => ({ method: e.method, amountCents: e.amountCents })),
+            totalCents: subtotalCents
+          })
+        });
+        receiptSn = res.id;
+        if (res.memberBalanceCents != null && customer) {
+          setCustomer({ ...customer, balanceCents: res.memberBalanceCents });
+        }
+      } catch (err) {
+        const msg = (err as Error).message;
+        toast.error(
+          msg === 'INSUFFICIENT_BALANCE'
+            ? locale === 'en'
+              ? 'Insufficient card balance'
+              : '卡金余额不足'
+            : locale === 'en'
+              ? 'Checkout failed'
+              : '结账失败'
+        );
+        return; // keep cart so the cashier can retry
+      }
+    }
+
+    setLastOrderSn(receiptSn);
     setReceiptOpen(true);
-    toast.success(t('toast.paid', { sn }));
+    toast.success(t('toast.paid', { sn: receiptSn }));
     // Reset cart (customer retained for convenience on repeat purchases)
     setCart([]);
   };

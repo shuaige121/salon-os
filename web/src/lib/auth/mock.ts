@@ -13,6 +13,7 @@
 
 import type { Locale, Role, Session } from '@salon-os/shared';
 import { SESSION_COOKIE } from './session-cookie';
+import { apiFetch, setJwt, clearJwt } from '@/lib/api';
 
 const STORAGE_KEY = 'salon-os.session';
 export { SESSION_COOKIE };
@@ -71,6 +72,23 @@ export function clearSession() {
   const storage = safeStorage();
   storage?.removeItem(STORAGE_KEY);
   clearCookie();
+  clearJwt();
+}
+
+/**
+ * Public demo login — no credentials. Hits the self-hosted backend's /auth/demo,
+ * stores the real JWT (for live API calls) AND sets the mock session cookie so
+ * the middleware gate + role-based UI work. Anyone can use it.
+ */
+export async function demoLogin(role: Role = 'boss'): Promise<Session> {
+  const res = await apiFetch<{ token: string; role: Role; name: string }>('/auth/demo', {
+    method: 'POST',
+    body: JSON.stringify({ role })
+  });
+  setJwt(res.token);
+  const session: Session = { ...DEFAULT_SESSION, userId: 'usr_demo', role: res.role };
+  setSession(session);
+  return session;
 }
 
 /**

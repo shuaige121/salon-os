@@ -2,7 +2,7 @@
 
 import { useTranslations } from 'next-intl';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import type { Employee } from '@/lib/fixtures/staff';
+import type { ClientEmployee } from '@/lib/fixtures/staff';
 import { SalaryPanel } from './salary-panel';
 import { SchedulePanel } from './schedule-panel';
 import { StaffAttendancePanel } from './attendance-panel';
@@ -18,7 +18,7 @@ export function StaffDetailTabs({
   employee,
   locale
 }: {
-  employee: Employee;
+  employee: ClientEmployee;
   locale: string;
 }) {
   const t = useTranslations('staff.detail.tabs');

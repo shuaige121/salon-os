@@ -2,11 +2,16 @@ name = "salon-os-web"
 main = ".open-next/worker.js"
 compatibility_date = "2026-04-01"
 compatibility_flags = ["nodejs_compat"]
-workers_dev = true
+# Disabled: reachable only via custom domains below, so the public *.workers.dev
+# host can't bypass zone-level WAF / Access / rate-limit rules.
+workers_dev = false
 
 # Custom domains under salonosg.com (CF Registrar zone)
 # wrangler 会自动添加 DNS A/AAAA + 签 cert (~30-120s)
+# Apex + www serve the official marketing site (middleware HOSTNAME_LANDING → /sales).
 routes = [
+  { pattern = "salonosg.com", custom_domain = true },
+  { pattern = "www.salonosg.com", custom_domain = true },
   { pattern = "sample.salonosg.com", custom_domain = true },
   { pattern = "sales.salonosg.com", custom_domain = true }
 ]

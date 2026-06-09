@@ -11,9 +11,9 @@ import {
   TableHeader,
   TableRow
 } from '@/components/ui/table';
-import { mockAttendance, type Employee } from '@/lib/fixtures/staff';
+import { mockAttendance, type ClientEmployee } from '@/lib/fixtures/staff';
 
-export function StaffAttendancePanel({ employee }: { employee: Employee }) {
+export function StaffAttendancePanel({ employee }: { employee: ClientEmployee }) {
   const t = useTranslations('staff.detail.attendance');
   const punches = useMemo(() => mockAttendance(employee, 30), [employee]);
 

@@ -24,7 +24,11 @@ const PUBLIC_SEGMENTS = ['/login', '/c', '/demo', '/sales', '/cashier-styles', '
  */
 const HOSTNAME_LANDING: Record<string, string> = {
   'sample.salonosg.com': '/cf',
-  'sales.salonosg.com': '/sales'
+  'sales.salonosg.com': '/sales',
+  // Apex + www ARE the official marketing site → land on /sales directly
+  // (no more cross-domain 301 to sales.salonosg.com).
+  'salonosg.com': '/sales',
+  'www.salonosg.com': '/sales'
 };
 
 function isLocaleRoot(pathname: string): boolean {

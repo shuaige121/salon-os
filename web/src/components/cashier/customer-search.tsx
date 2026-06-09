@@ -1,13 +1,36 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
-import { useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Search, User2, UserPlus2, X } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { formatCents } from '@/lib/money';
 import { searchCustomers, type MockCustomer } from '@/lib/mocks/cashier';
+import useSWR from 'swr';
+import { isLiveMode, swrApi } from '@/lib/api';
+
+type ApiMemberLite = {
+  id: string;
+  name: string;
+  mobile: string;
+  balance_cents: number | string;
+  store_id: string | null;
+  joined_at: string | null;
+};
+function apiToCustomer(m: ApiMemberLite): MockCustomer {
+  return {
+    id: m.id,
+    name: m.name,
+    mobile: m.mobile,
+    balanceCents: Number(m.balance_cents) || 0,
+    timesCardBalance: 0,
+    lastVisit: m.joined_at ?? '',
+    storeId: m.store_id ?? undefined,
+    tags: []
+  };
+}
 
 /**
  * Customer search + selection panel for the POS side rail.
@@ -31,13 +54,33 @@ export function CustomerSearchPanel({
   const [query, setQuery] = useState('');
   const [debounced, setDebounced] = useState('');
 
-  // tiny debounce via setTimeout — no deps pulled in just for this
-  useMemo(() => {
+  // tiny debounce via setTimeout. MUST be useEffect — React only runs the
+  // cleanup returned from an effect, not from useMemo, so the old useMemo never
+  // cleared its timers (= no real debounce + a setState-during-render warning).
+  useEffect(() => {
     const id = setTimeout(() => setDebounced(query), 180);
     return () => clearTimeout(id);
   }, [query]);
 
-  const results = query.trim() ? searchCustomers(debounced) : [];
+  // Live demo: search real members from the backend so the selected customer's
+  // id is a real one (card-balance deduction at checkout actually works).
+  const liveOn = isLiveMode();
+  const { data: liveResp } = useSWR<{ data: ApiMemberLite[] }>(liveOn ? '/members' : null, swrApi);
+  const q = debounced.trim().toLowerCase();
+  const qDigits = q.replace(/\D/g, '');
+  const results = !q
+    ? []
+    : liveOn && liveResp?.data
+      ? liveResp.data
+          .map(apiToCustomer)
+          .filter(
+            (c) =>
+              c.name.toLowerCase().includes(q) ||
+              (qDigits.length > 0 && c.mobile.replace(/\D/g, '').includes(qDigits)) ||
+              c.id.toLowerCase().includes(q)
+          )
+          .slice(0, 8)
+      : searchCustomers(debounced);
 
   if (customer) {
     return <SelectedCustomerCard locale={locale} customer={customer} onClear={() => onChange(null)} />;

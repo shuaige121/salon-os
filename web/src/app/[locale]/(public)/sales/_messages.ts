@@ -129,9 +129,9 @@ export type Messages = {
 
 const zhCN: Messages = {
   meta: {
-    title: 'Salon OS · 新加坡美业自建 SaaS · 17 店实战 / 售卖给同行',
+    title: 'Salon OS · 新加坡美业一体化 SaaS · POS / 会员 / 合规',
     description:
-      '17 店连锁老板 Joe 自建的 SG 美业 SaaS。GST F5 / IR8A / CPF 2026 rate 原生算，做账从 3 天压到 30 分钟。替代 mrrjvip / Vagaro / Boulevard。WhatsApp +65 9296 2667。',
+      '新加坡原生美业 SaaS：POS 收银、会员卡金、排班提成、全套报表，GST F5 / IR8A / CPF 2026 rate 原生算，做账从 3 天压到 30 分钟。替代 mrrjvip / Vagaro / Boulevard。WhatsApp +65 9296 2667。',
     keywords: [
       'salon software singapore',
       'hair salon POS singapore',
@@ -148,7 +148,7 @@ const zhCN: Messages = {
       'salon POS Singapore',
       '美业管理系统'
     ],
-    ogAlt: 'Salon OS · 新加坡美业自建 SaaS · 17 店实战'
+    ogAlt: 'Salon OS · 新加坡美业一体化 SaaS · 17 店实战'
   },
   nav: {
     features: '功能',
@@ -158,13 +158,13 @@ const zhCN: Messages = {
     cta: 'WhatsApp Joe'
   },
   hero: {
-    eyebrow: '新加坡美业 SaaS · 老板自建',
+    eyebrow: '新加坡美业 SaaS',
     title: '做账从 3 天压到 30 分钟',
-    titleAccent: '17 店老板自己写的，不是 VC 烧出来的',
-    sub: '我是 Joe，在新加坡做美业连锁 17 间店、5 个品牌。用了 5 年 mrrj —— 凌晨 2 点白屏、IR8A 年底全员手敲、GST F5 季度手工拆。受够了，自己写一套 Salon OS。现在外销给同行。',
-    cta: 'WhatsApp 我聊一下',
+    titleAccent: 'SG 原生 · POS + 会员卡金 + 排班提成 + 合规一体',
+    sub: '为新加坡美业打造的一体化 SaaS：POS 收银、会员储值卡金、套餐方案、员工排班打卡提成、全套报表、WhatsApp 通知，外加 GST F5 / IR8A / CPF 原生合规。多店、简繁中英、iPhone PWA 全覆盖。',
+    cta: 'WhatsApp 咨询',
     secondary: '看价格',
-    proof: '17 店每日真实数据在跑 · Customer 0 = Joe 本人',
+    proof: '17 店每日真实数据在跑',
     bullets: [
       'GST F5 一键导 IRAS .xml',
       'CPF / SDL / FWL 2026 新 rate 自动算',
@@ -173,54 +173,53 @@ const zhCN: Messages = {
     ]
   },
   pain: {
-    title: '这些场景熟悉吗？',
-    sub: '中国软件 vs SG 本地原生',
+    title: '能力对比',
+    sub: '中国通用 SaaS vs SG 原生',
     oldCol: {
-      title: '老 mrrj / 美客 / 博卡',
+      title: '中国通用美业 SaaS',
       bullets: [
-        '凌晨 2 点开 POS 一片白屏',
-        'UI 还是 2015 微信小程序风',
-        '繁简混杂 · 英文菜单机翻',
-        '客服在深圳 · SGT 晚上 6 点后没人',
-        'GST F5 季度财务手工拆',
-        'IR8A 年底全员手敲 · 2 周加班',
-        '数据导出找客服 · 报价 RMB 算',
-        '服务器在阿里云 · PDPA 灰色地带',
-        '员工手机点不动 · 必须店里开 PC'
+        'iOS PWA 支持有限',
+        '繁简混杂 · 英文菜单多为机翻',
+        '客服时区在中国 · SGT 晚间难覆盖',
+        'GST F5 季度财务需手工拆分',
+        'IR8A 年终需逐人手敲',
+        '数据导出需经客服流程',
+        '服务器在境内 · PDPA 数据归属不明',
+        '员工移动端体验弱 · 多需店内 PC'
       ]
     },
     newCol: {
       title: 'Salon OS · SG 原生',
       bullets: [
-        'Tailwind 4 · iOS PWA · 200ms 响应',
+        'iOS PWA 原生 · 移动端流畅',
         '简体 / English 一键切（ms / ta 在 roadmap）',
-        'Joe + SG 团队 · WhatsApp 4-12h SLA',
-        'GST F5 .xml 一键导 · IR8A AIS 一键直传',
-        'CSV / SQL dump 自助导 · 不收一分钱',
+        'SG 团队支持 · WhatsApp 4-12h SLA',
+        'GST F5 .xml 一键导 · IR8A AIS 直传',
+        'CSV / SQL dump 自助导出 · 免费',
         'Cloudflare SG 边缘 · 备份 R2 SG region',
-        'iPhone SE 起跑流畅 · 店外也开得了单'
+        'iPhone SE 即可开单 · 店外也能收银'
       ]
     }
   },
   features: {
     title: '6 大核心模块',
-    sub: '不是给美国人用的、是给 SG 美业老板用的',
+    sub: '为 SG 美业门店设计的完整业务闭环',
     items: [
       {
         title: 'POS 收银',
         body: '30 秒开单 · 卡金 / 次卡 / 储值一键核销 · PayNow / 信用卡 / NETS / 现金都收 · ≥ S$1000 大单双签 + bank slip 上传留底'
       },
       {
-        title: '会员 + 卡金',
-        body: '合同负债逐月对账归零 · 35,000 张老卡完整迁不漏 · 客户扫码自查余额，不用建账号 · 月底对账差额 S$ 0'
+        title: '会员 + 卡金 + 套餐',
+        body: '会员储值与卡金余额管理 · 优惠券 / 代金券 / 次卡 / 赠品方案配置 · 合同负债逐月对账归零 · 35,000 张老卡完整迁不漏 · 客户扫码自查余额'
       },
       {
         title: '员工 + 排班 + 打卡',
-        body: 'QR + GPS 双重打卡 · 员工 PWA 自查提成 / 薪水 / 排班 · 18 栏 payslip 符合 SG Employment Act · 店长省 30 个微信问"我这月多少钱"'
+        body: 'QR + GPS 双重打卡 · 员工 PWA 自查提成 / 薪水 / 排班 · 18 栏 payslip 符合 SG Employment Act · 排班与提成结算自动化'
       },
       {
         title: '报表',
-        body: '日结 / 月结 / 现金流 / 卡金负债 / 提成对账 · 全从 journal_postings 推算 · 老板手机随时看 · 不用等会计'
+        body: '日结 / 月结 / P&L / 现金流 / 卡金负债 / 门店 P&L / RFM / 提成对账 · 全从 journal_postings 推算 · 老板手机随时看'
       },
       {
         title: 'SG 合规原生',
@@ -397,8 +396,8 @@ const zhCN: Messages = {
   },
   caseStudy: {
     eyebrow: '客户案例',
-    title: '某 SG 美业连锁 · 17 店 cutover 实战',
-    body: 'SG 本地 5 品牌 · 17 间店 · 38+ 员工 · 35,000+ 会员 · 卡金合同负债 S$ 2.5M。从 mrrjvip 迁到 Salon OS，2 周 dual-run、零数据丢失，当月做账时间从 3 天降到 30 分钟。',
+    title: '某 SG 美业连锁 · 17 店 cutover',
+    body: 'SG 本地 5 品牌 · 17 间店 · 38+ 员工 · 35,000+ 会员 · 卡金合同负债 S$ 2.5M。从 mrrjvip 迁到 Salon OS，2 周 dual-run、零数据丢失，做账时间从 3 天降到 30 分钟。',
     metrics: [
       { label: '月度做账时间', before: '3 天', after: '30 分钟' },
       { label: 'IR8A 年终', before: '2 周手敲', after: '1 键 AIS 导出' },
@@ -421,7 +420,7 @@ const zhCN: Messages = {
       },
       {
         q: '数据迁移会丢吗？',
-        a: 'dual-run（新旧系统并行 2-4 周）· 每天跑对账 script · 老板拍板才 cutover。Joe 自己 17 店刚 cutover 完，零数据丢失，35,000 张老卡 + S$ 2.5M 卡金负债全数搬过来。'
+        a: 'dual-run（新旧系统并行 2-4 周）· 每天跑对账 script · 老板拍板才 cutover。17 店实战 cutover 零数据丢失，35,000 张老卡 + S$ 2.5M 卡金负债全数迁移到位。'
       },
       {
         q: '员工不会用怎么办？',
@@ -437,7 +436,7 @@ const zhCN: Messages = {
       },
       {
         q: '我连锁 8 店、你做得动？',
-        a: 'Joe 自己 17 店刚 cutover 完，Customer 0 就是我自己。Chain 档专为多店设计：跨店调拨 / 中央仓库存 / 跨店分润 / 4h WhatsApp SLA + 专属群。'
+        a: '已在 17 店连锁实战运行。Chain 档专为多店设计：跨店调拨 / 中央仓库存 / 跨店分润 / 4h WhatsApp SLA + 专属群。'
       },
       {
         q: 'WhatsApp 接 Meta 麻烦不？',
@@ -454,14 +453,14 @@ const zhCN: Messages = {
     ]
   },
   cta: {
-    title: '直接 WhatsApp 我',
-    body: '我是 Joe，SG 美业 17 店老板。不卖货、先认识。一般 30 秒内回，不走客服。',
+    title: '预约 Salon OS demo',
+    body: 'WhatsApp 联系，安排 30 分钟产品演示与 7 天 sandbox 试用。一般 30 秒内回。',
     primary: 'WhatsApp +65 9296 2667',
     secondary: '看价格',
     waLabel: 'Hi Joe, 我想了解 Salon OS'
   },
   footer: {
-    tagline: 'Salon OS · 新加坡美业自建 SaaS · Built by Joe',
+    tagline: 'Salon OS · 新加坡美业一体化 SaaS',
     contact: 'WhatsApp +65 9296 2667 · Singapore',
     rights: '© 2026 Salon OS · All rights reserved',
     progressNote:
@@ -471,9 +470,9 @@ const zhCN: Messages = {
 
 const en: Messages = {
   meta: {
-    title: 'Salon OS · Singapore Salon SaaS · Built by 17-shop Owner Joe / Now Selling to Peers',
+    title: 'Salon OS · Singapore All-in-One Salon SaaS · POS / Members / Compliance',
     description:
-      'Singapore salon SaaS built by Joe, a 17-shop owner. Native GST F5, IR8A AIS upload, CPF/SDL/FWL 2026 rates. Cuts monthly close from 3 days to 30 minutes. Replaces mrrjvip / Vagaro / Boulevard. WhatsApp +65 9296 2667.',
+      'SG-native salon SaaS: POS checkout, member cards, roster, commission, full reporting. Native GST F5, IR8A AIS upload, CPF/SDL/FWL 2026 rates. Cuts monthly close from 3 days to 30 minutes. Replaces mrrjvip / Vagaro / Boulevard. WhatsApp +65 9296 2667.',
     keywords: [
       'salon software singapore',
       'hair salon POS singapore',
@@ -499,13 +498,13 @@ const en: Messages = {
     cta: 'WhatsApp Joe'
   },
   hero: {
-    eyebrow: 'SG salon SaaS · built by an actual salon owner',
+    eyebrow: 'Singapore salon SaaS',
     title: 'Cut bookkeeping from 3 days to 30 minutes',
-    titleAccent: 'Written by a 17-shop owner. Not VC-funded slop.',
-    sub: "I'm Joe — I run 17 salons across 5 brands in Singapore. Five years of mrrj — 2am white screens, IR8A typed by hand, quarterly GST F5 split by Excel — and I'd had enough. So I wrote Salon OS. Now opening it to fellow SG owners.",
-    cta: 'WhatsApp me',
+    titleAccent: 'SG-native · POS + cards + roster + compliance in one',
+    sub: 'An all-in-one SaaS built for Singapore salons: POS checkout, member stored-value cards, packages, staff roster, attendance, commission, full reporting, WhatsApp notifications — plus native GST F5 / IR8A / CPF compliance. Multi-store, Chinese/English, iPhone PWA.',
+    cta: 'WhatsApp us',
     secondary: 'See pricing',
-    proof: '17 shops live every day · Customer 0 = Joe himself',
+    proof: '17 shops live on real data every day',
     bullets: [
       'GST F5 .xml one-click to IRAS',
       'CPF / SDL / FWL 2026 rates auto-applied',
@@ -514,54 +513,53 @@ const en: Messages = {
     ]
   },
   pain: {
-    title: 'Sound familiar?',
-    sub: 'CN-built salon SaaS vs SG-native',
+    title: 'Capability comparison',
+    sub: 'CN-built generic SaaS vs SG-native',
     oldCol: {
-      title: 'Old mrrj / Meike / Boka',
+      title: 'CN-built generic salon SaaS',
       bullets: [
-        'POS goes white at 2am · staff calls you',
-        '2015 WeChat-applet UI',
-        'Mixed traditional/simplified · machine-translated EN',
-        'Support in Shenzhen · silent after 6pm SGT',
-        'Quarterly GST F5 split by hand in Excel',
-        'IR8A year-end: 2 weeks of typing',
-        'Data export gated by support · priced in RMB',
-        'Servers in Aliyun · PDPA grey area',
-        'Mobile unusable · staff stuck at the desk PC'
+        'Limited iOS PWA support',
+        'Mixed traditional/simplified · EN often machine-translated',
+        'Support in CN timezone · thin SGT evening coverage',
+        'Quarterly GST F5 split manually',
+        'IR8A year-end: typed line by line',
+        'Data export routed through support',
+        'Servers onshore in CN · unclear PDPA ownership',
+        'Weak mobile experience · often desk-PC only'
       ]
     },
     newCol: {
       title: 'Salon OS · SG-native',
       bullets: [
-        'Tailwind 4 · iOS PWA · 200ms response',
+        'Native iOS PWA · smooth on mobile',
         'Simplified / English one-tap (ms / ta on roadmap)',
-        'Joe + SG team · WhatsApp 4-12h SLA',
+        'SG team support · WhatsApp 4-12h SLA',
         'GST F5 .xml one-click · IR8A AIS direct upload',
         'CSV / SQL dump self-serve, free, anytime',
         'Cloudflare SG edge · backups in R2 SG region',
-        'iPhone SE works fine · checkout from anywhere'
+        'Checkout from an iPhone SE, anywhere'
       ]
     }
   },
   features: {
     title: '6 core modules',
-    sub: 'Not built for Americans. Built for SG salon owners.',
+    sub: 'A complete operating loop for SG salon storefronts.',
     items: [
       {
         title: 'POS checkout',
         body: '30-second tickets · package / value-card / pre-paid redemption in 1 tap · PayNow / card / NETS / cash · ≥ S$1000 dual-sign + bank-slip upload.'
       },
       {
-        title: 'Members & cards',
-        body: 'Contract liability reconciled monthly to zero variance · 35,000-card legacy import handled · customer self-checks balance via QR — no login needed.'
+        title: 'Members, cards & packages',
+        body: 'Member stored-value and card-balance management · coupons / vouchers / times-cards / gifts · contract liability reconciled monthly to zero variance · 35,000-card legacy import · QR balance self-check, no login.'
       },
       {
         title: 'Staff & attendance',
-        body: 'QR + GPS dual-factor clock-in · staff PWA self-views commission / payslip / roster · 18-field payslip per SG Employment Act · saves managers 30 WhatsApp pings a month.'
+        body: 'QR + GPS dual-factor clock-in · staff PWA self-views commission / payslip / roster · 18-field payslip per SG Employment Act · automated roster and commission settlement.'
       },
       {
         title: 'Reports',
-        body: 'Daily/monthly close · cashflow · card-liability · commission recon — all derived from journal_postings, not hand-typed. Boss views from phone, not waiting on accountant.'
+        body: 'Daily/monthly close · P&L · store P&L · RFM · cashflow · card-liability · commission recon — all derived from journal_postings, not hand-typed. View from your phone.'
       },
       {
         title: 'SG compliance, native',
@@ -739,7 +737,7 @@ const en: Messages = {
   caseStudy: {
     eyebrow: 'Case study',
     title: 'An SG salon group · 17 shops · live cutover',
-    body: 'SG 5 brands · 17 shops · 38+ staff · 35,000+ members · S$ 2.5M card-liability book. Migrated off mrrjvip in a 2-week dual-run with zero data loss. Monthly close went from 3 days to 30 minutes.',
+    body: 'SG 5 brands · 17 shops · 38+ staff · 35,000+ members · S$ 2.5M card-liability book. Migrated off mrrjvip in a 2-week dual-run with zero data loss. Monthly close: 3 days to 30 minutes.',
     metrics: [
       { label: 'Monthly close', before: '3 days', after: '30 min' },
       { label: 'IR8A year-end', before: '2 weeks manual', after: '1-click AIS' },
@@ -762,7 +760,7 @@ const en: Messages = {
       },
       {
         q: 'Will I lose data on migration?',
-        a: 'Dual-run (old + new in parallel for 2-4 weeks) · daily diff scripts · cut over only after you sign off. Joe cut over his own 17 shops with zero data loss — 35,000 cards + S$ 2.5M card liability migrated cleanly.'
+        a: 'Dual-run (old + new in parallel for 2-4 weeks) · daily diff scripts · cut over only after you sign off. A 17-shop cutover ran with zero data loss — 35,000 cards + S$ 2.5M card liability migrated cleanly.'
       },
       {
         q: "What if my staff can't use it?",
@@ -778,7 +776,7 @@ const en: Messages = {
       },
       {
         q: 'I have 8 shops — can you handle that?',
-        a: 'Joe cut over 17 shops himself — Customer 0 is me. Chain tier is built for multi-shop: cross-shop transfers, central inventory, profit splits, 4h WhatsApp SLA + dedicated channel.'
+        a: 'Already running in a 17-shop chain. Chain tier is built for multi-shop: cross-shop transfers, central inventory, profit splits, 4h WhatsApp SLA + dedicated channel.'
       },
       {
         q: 'Is WhatsApp Cloud API setup hard?',
@@ -795,14 +793,14 @@ const en: Messages = {
     ]
   },
   cta: {
-    title: 'WhatsApp me directly',
-    body: "I'm Joe — SG salon owner, 17 shops. Not selling, just connecting. Usually reply within 30 seconds. No support queue.",
+    title: 'Book a Salon OS demo',
+    body: 'WhatsApp us to schedule a 30-minute product demo and a 7-day sandbox trial. Usually reply within 30 seconds.',
     primary: 'WhatsApp +65 9296 2667',
     secondary: 'See pricing',
     waLabel: "Hi Joe, I'd like to know more about Salon OS"
   },
   footer: {
-    tagline: 'Salon OS · SG salon SaaS · Built by Joe',
+    tagline: 'Salon OS · SG all-in-one salon SaaS',
     contact: 'WhatsApp +65 9296 2667 · Singapore',
     rights: '© 2026 Salon OS · All rights reserved',
     progressNote:

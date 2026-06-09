@@ -1,14 +1,14 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
-import { getCommissionConfig, type Employee } from '@/lib/fixtures/staff';
+import { getCommissionConfig, type ClientEmployee } from '@/lib/fixtures/staff';
 import { formatCents } from '@/lib/money';
 
 export function CommissionPanel({
   employee,
   locale
 }: {
-  employee: Employee;
+  employee: ClientEmployee;
   locale: string;
 }) {
   const t = useTranslations('staff.detail.commission');

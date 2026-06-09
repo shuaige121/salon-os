@@ -103,7 +103,10 @@ export function CouponPage({
     const payload: Omit<CouponScheme, 'id'> = {
       name: draft.name,
       kind: draft.kind,
-      value: draft.kind === 'voucher' ? parseDollarsToCents(String(numericValue / 100)) : numericValue,
+      // Voucher value is already in cents (field hint: "5000 = $50") — store it
+      // directly. The old parseDollarsToCents(value/100) round-trip was a fragile
+      // no-op that silently mutated non-integer input. Clamp negatives on all kinds.
+      value: draft.kind === 'voucher' ? Math.max(0, Math.round(numericValue)) : Math.max(0, numericValue),
       thresholdCents: parseDollarsToCents(draft.thresholdDollars),
       serviceIds: draft.kind === 'project' ? draft.serviceIds : [],
       validityDays: Number(draft.validityDays) || 0,

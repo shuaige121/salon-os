@@ -34,7 +34,6 @@ export type PaymentMethod =
   | 'GrabPay'
   | 'WeChatPay'
   | 'Alipay'
-  | 'GST'
   | 'other';
 
 export interface PaymentItem {
@@ -56,8 +55,10 @@ export interface Order {
   orderSn: string; // Z + yyyymmdd + 4-digit seq
   type: OrderType;
   paymentAmount: number; // cents (negative for refunds)
+  /** GST (9%) INCLUDED within paymentAmount (SG GST-inclusive). Tax breakdown, not a tender line. */
+  gstCents: number;
   paymentMethod: PaymentMethod;
-  paymentItem: PaymentItem[];
+  paymentItem: PaymentItem[]; // tender breakdown by method — sums to paymentAmount
   store: string;
   storeId: string;
   memberName: string | null; // null = walk-in

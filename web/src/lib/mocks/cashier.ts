@@ -15,6 +15,8 @@ export interface MockCustomer {
   /** 次卡余次数合计 */
   timesCardBalance: number;
   lastVisit: string; // YYYY-MM-DD
+  /** primary store id — used to attribute live orders to a store. */
+  storeId?: string;
   /** RFM tags for chips */
   tags: ('champion' | 'loyal' | 'regular' | 'atRisk' | 'newbie' | 'vip')[];
 }

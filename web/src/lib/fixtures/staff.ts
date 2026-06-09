@@ -12,10 +12,11 @@
  * 50 rows cover SGP / MYS / CHN / other. 43/50 have salary (~hasSalary=true);
  * remaining 7 have `monthlyBase=null` to force the "无数据" UI branch.
  *
- * Pure data — no runtime deps. Import from server and client components.
+ * CLIENT-SAFE module: types + pure helpers only. The full-PII fixtures
+ * (STAFF_FIXTURES, getEmployeeById, the NRIC generator) live in `./staff.server`
+ * behind a `server-only` guard so a full NRIC can never be bundled into the
+ * browser. Both server and client may import THIS file.
  */
-
-import { STORE_FIXTURES } from './stores';
 
 export type Nationality = 'SGP' | 'MYS' | 'CHN' | 'other';
 export type EmployeeStatus = 'active' | 'resigned';
@@ -26,7 +27,14 @@ export interface Employee {
   employeeCode: string; // E001 etc
   name: string;
   mobile: string;
-  /** NRIC / FIN — only surface to finance role. Masked everywhere else. */
+  /**
+   * Full NRIC / FIN — SERVER-ONLY. Never serialize this into a Client Component:
+   * the RSC payload is delivered to the browser, so masking in JSX does NOT
+   * protect it. Use toClientEmployee() (lib/auth/pii) to produce a ClientEmployee
+   * with only `nricLast4` before crossing the client boundary. The full value is
+   * finance-only and will be served through the real backend (C-B1 /me + at-rest
+   * encryption); see MASTER-PLAN §6 staff(nric_encrypted, fin_encrypted).
+   */
   nric: string;
   /** Primary store (sidebar-scoped). */
   primaryStoreId: string;
@@ -55,7 +63,30 @@ export interface Employee {
   commissionConfigId: string;
 }
 
-export function hasSalary(e: Employee): boolean {
+/**
+ * Client-safe Employee DTO. The full `nric` is stripped at the server boundary
+ * (toClientEmployee) and replaced by `nricLast4`. Client Components must accept
+ * this type — NOT `Employee` — so a full NRIC can never reach the browser.
+ */
+export type ClientEmployee = Omit<Employee, 'nric'> & { nricLast4: string };
+
+/**
+ * Minimal field set the salary/cost helpers read. Both `Employee` and
+ * `ClientEmployee` satisfy it, so cost math works on either side of the boundary.
+ */
+type StaffCostFields = Pick<
+  Employee,
+  'monthlyBaseCents' | 'nationality' | 'levyCentsMonthly' | 'serviceRevenueCents'
+>;
+
+/**
+ * Minimal identity the schedule/attendance/device mock generators read. Both
+ * `Employee` and `ClientEmployee` satisfy it, so they run on either side of the
+ * client boundary.
+ */
+type StaffRef = Pick<Employee, 'id' | 'primaryStoreId'>;
+
+export function hasSalary(e: StaffCostFields): boolean {
   return e.monthlyBaseCents !== null;
 }
 
@@ -71,7 +102,7 @@ export function hasSalary(e: Employee): boolean {
  *
  * Anything returning NaN / null means "无数据".
  */
-export function monthlyTotalCostCents(e: Employee): number | null {
+export function monthlyTotalCostCents(e: StaffCostFields): number | null {
   if (e.monthlyBaseCents === null) return null;
   const rent = 200_000; // $2000 in cents — flat overhead per employee seat
   let overhead = 0;
@@ -84,7 +115,7 @@ export function monthlyTotalCostCents(e: Employee): number | null {
   return e.monthlyBaseCents + rent + overhead;
 }
 
-export function estTotalCost3yCents(e: Employee): number | null {
+export function estTotalCost3yCents(e: StaffCostFields): number | null {
   const m = monthlyTotalCostCents(e);
   return m === null ? null : m * 36;
 }
@@ -93,118 +124,16 @@ export function estTotalCost3yCents(e: Employee): number | null {
  * ⭐ profit3y per MRRJ-REFERENCE §2.2 — **NOT plus createAmount** so settler
  * commission doesn't double-count against service attribution.
  */
-export function profit3yCents(e: Employee): number | null {
+export function profit3yCents(e: StaffCostFields): number | null {
   const cost = estTotalCost3yCents(e);
   if (cost === null) return null;
   return e.serviceRevenueCents - cost;
 }
 
-// ─── Fixture generator ───────────────────────────────────────────────────────
-
-const FIRST_NAMES_ZH = [
-  '秀', '婷', '慧', '芳', '丽', '娟', '敏', '静', '莉', '红', '艳', '玲', '梅',
-  '兰', '琳', '霞', '萍', '洁', '燕', '雪', '雯'
-];
-const LAST_NAMES_ZH = ['陈', '林', '黄', '张', '李', '王', '刘', '杨', '吴', '周', '邓', '许'];
-const FIRST_NAMES_MY = ['Siti', 'Norlia', 'Fatimah', 'Aishah', 'Aina', 'Nurul', 'Zarina', 'Haziq'];
-const LAST_NAMES_MY = ['Abdullah', 'Ibrahim', 'Rahman', 'Hassan', 'Ismail', 'Yusof'];
-const FIRST_NAMES_EN = ['Jasmine', 'Melissa', 'Grace', 'Valerie', 'Ivy', 'Chloe', 'Natasha', 'Sonia'];
-const LAST_NAMES_EN = ['Lim', 'Tan', 'Ng', 'Lee', 'Wong', 'Goh', 'Chua'];
-
-function pick<T>(arr: readonly T[], i: number): T {
-  return arr[i % arr.length] as T;
-}
-
-function mockNric(nat: Nationality, i: number): string {
-  const prefix = nat === 'SGP' ? 'S' : nat === 'MYS' || nat === 'CHN' ? 'G' : 'F';
-  const n = String(1000000 + i * 3571).slice(-7);
-  const letter = 'ABCDEFGHJKLMNPQRTUVWX'[i % 21];
-  return `${prefix}${n}${letter}`;
-}
-
-function mockMobile(i: number): string {
-  const suffix = String(2000 + i * 11).padStart(4, '0');
-  return `+65 9${String(100 + i).slice(0, 3)} ${suffix}`;
-}
-
-function buildRow(i: number): Employee {
-  // 40% SGP / 28% MYS / 28% CHN / 4% other — approximates Joe's roster mix.
-  const natRoll = i % 25;
-  const nationality: Nationality =
-    natRoll < 10 ? 'SGP' : natRoll < 17 ? 'MYS' : natRoll < 24 ? 'CHN' : 'other';
-
-  let name: string;
-  if (nationality === 'SGP') {
-    name = `${pick(LAST_NAMES_EN, i)} ${pick(FIRST_NAMES_EN, i)}`;
-  } else if (nationality === 'MYS') {
-    name = `${pick(FIRST_NAMES_MY, i)} ${pick(LAST_NAMES_MY, i)}`;
-  } else if (nationality === 'CHN') {
-    name = `${pick(LAST_NAMES_ZH, i)}${pick(FIRST_NAMES_ZH, i)}${pick(FIRST_NAMES_ZH, i + 3)}`;
-  } else {
-    name = `${pick(LAST_NAMES_EN, i + 1)} ${pick(FIRST_NAMES_EN, i + 2)}`;
-  }
-
-  const primary = STORE_FIXTURES[i % STORE_FIXTURES.length]!;
-
-  // 7/50 no-salary rows at indices 4, 11, 17, 23, 29, 36, 44
-  const noSalary = [4, 11, 17, 23, 29, 36, 44].includes(i);
-  const baseDollarsBase =
-    nationality === 'SGP' ? 3200 : nationality === 'MYS' ? 2400 : nationality === 'CHN' ? 2200 : 2600;
-  const baseDollars = baseDollarsBase + (i % 7) * 85; // some spread
-  const monthlyBaseCents = noSalary ? null : baseDollars * 100;
-
-  // MOM levy: WP ~$450 (CHN/MYS service staff), SPass ~$600, MYS cooks ~$400
-  const levyCentsMonthly =
-    nationality === 'SGP'
-      ? null
-      : nationality === 'MYS'
-        ? 40_000 + (i % 3) * 3_000
-        : nationality === 'CHN'
-          ? 45_000 + (i % 4) * 2_500
-          : 35_000;
-
-  // Activity profile — senior stylists are busier
-  const tenure = (i % 5) + 1;
-  const serviceCountConsume = 180 + i * 17 + tenure * 42;
-  const serviceOrders = serviceCountConsume + (i % 4) * 30;
-  const serviceRevenueCents = serviceOrders * (5400 + (i % 7) * 600); // $54-$90 per order avg
-  const createOrders = Math.floor(serviceOrders * 0.2);
-  const createAmountCents = createOrders * 8500;
-  const refundTouches = i % 11;
-
-  const role: EmployeeRole = i % 11 === 0 ? 'manager' : i % 7 === 0 ? 'assistant' : 'stylist';
-
-  const status: EmployeeStatus = i === 14 || i === 33 ? 'resigned' : 'active';
-
-  return {
-    id: `emp_${String(i + 1).padStart(3, '0')}`,
-    employeeCode: `E${String(i + 1).padStart(3, '0')}`,
-    name,
-    mobile: mockMobile(i),
-    nric: mockNric(nationality, i),
-    primaryStoreId: primary.id,
-    storeIds: [primary.id],
-    nationality,
-    status,
-    role,
-    hiredAt: `202${(i % 5) + 1}-0${(i % 9) + 1}-${String((i % 27) + 1).padStart(2, '0')}`,
-    monthlyBaseCents,
-    levyCentsMonthly,
-    serviceCountConsume,
-    serviceOrders,
-    serviceRevenueCents,
-    createOrders,
-    createAmountCents,
-    refundTouches,
-    commissionConfigId: role === 'manager' ? 'cc_manager_std' : 'cc_stylist_std'
-  };
-}
-
-export const STAFF_FIXTURES: Employee[] = Array.from({ length: 50 }, (_, i) => buildRow(i));
-
-export function getEmployeeById(id: string): Employee | undefined {
-  return STAFF_FIXTURES.find((e) => e.id === id || e.employeeCode === id);
-}
+// NOTE: the fixture generator, STAFF_FIXTURES and getEmployeeById moved to
+// `./staff.server` (server-only) so the full-PII roster (raw NRIC) is never
+// bundled into the client. Import those from '@/lib/fixtures/staff.server' in
+// Server Components only.
 
 // ─── Commission config fixture ───────────────────────────────────────────────
 
@@ -257,7 +186,7 @@ export interface ScheduleEntry {
   endHour: number | null;
 }
 
-export function mockScheduleFor(emp: Employee): ScheduleEntry[] {
+export function mockScheduleFor(emp: StaffRef): ScheduleEntry[] {
   // Deterministic based on id so the UI looks stable across refreshes.
   const hash = emp.id
     .split('')
@@ -300,12 +229,15 @@ export interface AttendancePunch {
 function seedDate(daysAgo: number): string {
   // Today is 2026-04-22 (per user context). We use a fixed reference date so
   // static SSR snapshots stay deterministic; real app reads `new Date()`.
-  const ref = new Date('2026-04-22T00:00:00+08:00');
+  // Anchor at UTC midnight so toISOString() yields the intended calendar date.
+  // The previous +08:00 form became 2026-04-21T16:00Z, so slice(0,10) returned
+  // the day BEFORE — the board's "today" (2026-04-22) then matched zero rows.
+  const ref = new Date('2026-04-22T00:00:00Z');
   ref.setUTCDate(ref.getUTCDate() - daysAgo);
   return ref.toISOString().slice(0, 10);
 }
 
-export function mockAttendance(emp: Employee, days = 30): AttendancePunch[] {
+export function mockAttendance(emp: StaffRef, days = 30): AttendancePunch[] {
   const out: AttendancePunch[] = [];
   for (let d = 0; d < days; d++) {
     // Use rest day from schedule
@@ -315,8 +247,11 @@ export function mockAttendance(emp: Employee, days = 30): AttendancePunch[] {
       // Rest day → no punch
       continue;
     }
-    // Randomised-but-deterministic flags by hash + day
-    const h = emp.id.charCodeAt(4) * 13 + d * 7;
+    // Randomised-but-deterministic flags by hash + day. Seed from the FULL id:
+    // charCodeAt(4) was '0' for every emp_0xx, so all 50 employees shared
+    // byte-for-byte identical punches/late-flags/signals.
+    const empSeed = [...emp.id].reduce((a, c) => a + c.charCodeAt(0), 0);
+    const h = empSeed * 13 + d * 7;
     const late = h % 23 === 0;
     const clockInH = entry.startHour;
     const clockInM = late ? 22 : (h % 9) + 1;
@@ -358,9 +293,7 @@ export function mockAttendance(emp: Employee, days = 30): AttendancePunch[] {
   return out;
 }
 
-export function mockAllFlagged(limit = 60): AttendancePunch[] {
-  return STAFF_FIXTURES.flatMap((e) => mockAttendance(e, 30)).slice(0, limit);
-}
+// mockAllFlagged moved to ./staff.server (it materializes STAFF_FIXTURES).
 
 // ─── Device bindings ────────────────────────────────────────────────────────
 
@@ -374,8 +307,10 @@ export interface DeviceBinding {
   deviceLabel: string; // "iPhone 13 · Safari"
 }
 
-export function mockDevicesFor(emp: Employee): DeviceBinding[] {
-  const h = emp.id.charCodeAt(4) || 97;
+export function mockDevicesFor(emp: StaffRef): DeviceBinding[] {
+  // Seed from the FULL id (charCodeAt(4) was constant '0' → identical
+  // fingerprint + device label for all 50 employees).
+  const h = [...emp.id].reduce((a, c) => a + c.charCodeAt(0), 0) || 97;
   const fp1 = `${(h * 0xabcdef1).toString(16).slice(0, 8)}`;
   return [
     {

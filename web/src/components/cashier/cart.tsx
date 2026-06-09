@@ -9,6 +9,8 @@ import type { CartLineItem } from '@/lib/cashier/types';
 import { MOCK_EMPLOYEES, type MockEmployee } from '@/lib/mocks/cashier';
 import { EmployeePickerDialog } from './employee-picker';
 import { useState } from 'react';
+import useSWR from 'swr';
+import { isLiveMode, swrApi } from '@/lib/api';
 
 /**
  * Cart list · left panel of the POS. Handles:
@@ -31,6 +33,23 @@ export function CartList({
 }) {
   const t = useTranslations('cashier.cart');
   const [editingLine, setEditingLine] = useState<string | null>(null);
+
+  // Live demo: pick from REAL employees so the order's attribution feeds the
+  // employee P&L report. Falls back to the sample roster.
+  const liveOn = isLiveMode();
+  const { data: liveEmps } = useSWR<{
+    data: Array<{ id: string; name: string; role: string; primary_store_id: string | null }>;
+  }>(liveOn ? '/employees' : null, swrApi);
+  const employees: MockEmployee[] = liveEmps?.data
+    ? liveEmps.data.map((e) => ({
+        id: e.id,
+        name: e.name,
+        role: (['stylist', 'colourist', 'therapist', 'assistant', 'manager'].includes(e.role)
+          ? e.role
+          : 'stylist') as MockEmployee['role'],
+        storeId: e.primary_store_id ?? ''
+      }))
+    : MOCK_EMPLOYEES;
 
   if (lines.length === 0) {
     return (
@@ -82,7 +101,15 @@ export function CartList({
                         key={emp.id}
                         variant="default"
                         className="cursor-pointer"
+                        role="button"
+                        tabIndex={0}
                         onClick={() => setEditingLine(line.lineId)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            setEditingLine(line.lineId);
+                          }
+                        }}
                       >
                         {emp.name}
                         {line.servingEmployees.length > 1 && ` · ${splitPct}%`}
@@ -149,7 +176,7 @@ export function CartList({
         <EmployeePickerDialog
           open
           onOpenChange={(open) => { if (!open) setEditingLine(null); }}
-          employees={MOCK_EMPLOYEES}
+          employees={employees}
           selected={lines.find((l) => l.lineId === editingLine)?.servingEmployees ?? []}
           onConfirm={(next) => {
             onEmployeesChange(editingLine, next);

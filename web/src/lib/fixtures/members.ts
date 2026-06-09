@@ -1055,7 +1055,7 @@ export function getConsumeOrders(memberId: string): ConsumeOrder[] {
       store,
       items: items[i % items.length]!,
       staffName: m.staffName,
-      amountCents: (60 + ((i * 37 + seedInt(memberId, 80)) % 200)) * 100 * 100,
+      amountCents: (60 + ((i * 37 + seedInt(memberId, 80)) % 200)) * 100,
       paymentMethod: methods[i % methods.length]!
     })
   );
@@ -1066,12 +1066,19 @@ export function getPointsLedger(memberId: string): PointsLedgerRow[] {
   const m = MOCK_MEMBERS.find((x) => x.id === memberId);
   if (!m) return [];
   const total = m.points;
+  // Deltas must sum exactly to `total` so the final running balance equals
+  // member.points (the headline shown elsewhere). The last earn row closes the
+  // gap instead of an independent Math.max() floor that broke the invariant.
+  const d1 = Math.round(total * 0.4);
+  const d2 = Math.round(total * 0.4);
+  const d3 = -Math.round(total * 0.1);
+  const d4 = total - (d1 + d2 + d3);
   let running = 0;
   const rows: PointsLedgerRow[] = [
     {
       id: `p_${memberId}_1`,
       kind: 'earn',
-      delta: Math.round(total * 0.4),
+      delta: d1,
       balanceAfter: 0,
       note: '历史消费累计',
       at: shiftDate(m.joinedAt, 30)
@@ -1079,7 +1086,7 @@ export function getPointsLedger(memberId: string): PointsLedgerRow[] {
     {
       id: `p_${memberId}_2`,
       kind: 'earn',
-      delta: Math.round(total * 0.4),
+      delta: d2,
       balanceAfter: 0,
       note: '充值赠送积分',
       at: shiftDate(m.joinedAt, 180)
@@ -1087,7 +1094,7 @@ export function getPointsLedger(memberId: string): PointsLedgerRow[] {
     {
       id: `p_${memberId}_3`,
       kind: 'redeem',
-      delta: -Math.round(total * 0.1),
+      delta: d3,
       balanceAfter: 0,
       note: '兑换护发精油',
       at: shiftDate(m.lastVisit ?? m.joinedAt, -60)
@@ -1095,7 +1102,7 @@ export function getPointsLedger(memberId: string): PointsLedgerRow[] {
     {
       id: `p_${memberId}_4`,
       kind: 'earn',
-      delta: Math.max(100, Math.round(total * 0.3)),
+      delta: d4,
       balanceAfter: 0,
       note: '最近消费',
       at: m.lastVisit ?? m.joinedAt
@@ -1103,7 +1110,7 @@ export function getPointsLedger(memberId: string): PointsLedgerRow[] {
   ];
   return rows.map((r) => {
     running += r.delta;
-    return { ...r, balanceAfter: Math.max(0, running) };
+    return { ...r, balanceAfter: running };
   });
 }
 

@@ -15,15 +15,54 @@ import {
 } from '@/lib/fixtures/reports';
 import type { Nationality } from '@/lib/fixtures/types';
 import { formatCents, formatNumber } from '@/lib/fixtures/format';
+import { isLiveMode, apiFetch } from '@/lib/api';
+import { monthlyTotalCostCents, estTotalCost3yCents } from '@/lib/fixtures/staff';
+
+type ApiEmpPnl = {
+  id: string;
+  name: string;
+  nationality: string;
+  monthlyBaseCents: number | null;
+  revenueCents: number;
+  orderCount: number;
+};
+function apiToPnlRow(e: ApiEmpPnl): EmployeePnlDerivedRow {
+  const cost = {
+    monthlyBaseCents: e.monthlyBaseCents,
+    nationality: e.nationality as Nationality,
+    levyCentsMonthly: null,
+    serviceRevenueCents: e.revenueCents
+  };
+  const monthly = monthlyTotalCostCents(cost) ?? 0;
+  const est3y = estTotalCost3yCents(cost) ?? 0;
+  return {
+    id: e.id,
+    name: e.name,
+    nationality: e.nationality as Nationality,
+    stores: [],
+    serviceCountConsume: e.orderCount,
+    serviceRevenueCents: e.revenueCents,
+    monthlyBaseCents: e.monthlyBaseCents,
+    monthlyTotalCostCents: monthly,
+    estTotalCost3yCents: est3y,
+    profit3yCents: e.revenueCents - est3y,
+    refundTouches: 0,
+    hasSalary: e.monthlyBaseCents != null,
+    serviceCountAll: e.orderCount,
+    firstOrderDate: null,
+    lastOrderDate: null,
+    tenureMonths: null,
+    status: (e.orderCount > 0 ? 'active' : 'inactive') as EmployeeStatus,
+    hiredAt: null
+  };
+}
 
 /**
- * Fetcher derives rows from the ORDERS fixture (AF4 · task #1). When the API
- * lands this swaps to a network call; the `EmployeePnlDerivedRow` shape is a
- * pure superset of `EmployeePnlRow`, so the table code is stable.
+ * Rows derive from the ORDERS fixture (AF4 · task #1). `hiredAtByCode` is built
+ * server-side (from the server-only roster) and injected, so this client never
+ * imports STAFF_FIXTURES. When the API lands this swaps to a network call; the
+ * `EmployeePnlDerivedRow` shape is a pure superset of `EmployeePnlRow`.
  */
-async function fetchPnl(): Promise<EmployeePnlDerivedRow[]> {
-  return buildEmployeePnlFromOrders();
-}
 
 const NATIONALITIES: Array<Nationality | 'all'> = [
   'all',
@@ -104,13 +143,25 @@ function sortValue(r: EmployeePnlDerivedRow, key: SortKey): number | string {
   }
 }
 
-export function PnlClient({ locale: _locale }: { locale: string }) {
+export function PnlClient({
+  locale: _locale,
+  hiredAtByCode
+}: {
+  locale: string;
+  hiredAtByCode: Record<string, string>;
+}) {
   const t = useTranslations('reports.pnl');
   const tCols = useTranslations('reports.pnl.columns');
   const tFilt = useTranslations('reports.pnl.filters');
   const tNat = useTranslations('reports.pnl.nat');
 
-  const { data } = useSWR('employee-pnl', fetchPnl);
+  const { data } = useSWR('employee-pnl', async () => {
+    if (isLiveMode()) {
+      const res = await apiFetch<{ data: ApiEmpPnl[] }>('/reports/employee-pnl');
+      return res.data.map(apiToPnlRow);
+    }
+    return buildEmployeePnlFromOrders(undefined, undefined, hiredAtByCode);
+  });
   const rows = data ?? [];
 
   const [nationality, setNationality] = useState<Nationality | 'all'>('all');

@@ -13,6 +13,7 @@ import type {
   PaymentMethod
 } from './types';
 import { pick, seededRandom, weighted } from './format';
+import { EMPLOYEE_REGISTRY } from './employees';
 
 const STORES = [
   { id: 'S01', name: '牛车水店' },
@@ -33,28 +34,9 @@ const STORES = [
   { id: 'S16', name: '金文泰店' }
 ] as const;
 
-const EMPLOYEES = [
-  { id: 'E001', name: '陈美玲' },
-  { id: 'E002', name: '王丽娜' },
-  { id: 'E003', name: 'Priya Nair' },
-  { id: 'E004', name: 'Siti Aminah' },
-  { id: 'E005', name: '张婷婷' },
-  { id: 'E006', name: '李小芳' },
-  { id: 'E007', name: 'Nurul Huda' },
-  { id: 'E008', name: '刘敏' },
-  { id: 'E009', name: 'Kavitha Rao' },
-  { id: 'E010', name: '周雪梅' },
-  { id: 'E011', name: '林佳宜' },
-  { id: 'E012', name: '黄晓红' },
-  { id: 'E013', name: 'Tan Hui Min' },
-  { id: 'E014', name: '吴桂芳' },
-  { id: 'E015', name: '何静' },
-  { id: 'E016', name: '孙丽华' },
-  { id: 'E017', name: 'Nisha Devi' },
-  { id: 'E018', name: '沈丽丽' },
-  { id: 'E019', name: 'Yanti Widya' },
-  { id: 'E020', name: 'Jessie Lim' }
-] as const;
+// Identity from the canonical registry so E0xx is the same person as in
+// reports/staff. Orders span ALL employees so none is permanently "unknown".
+const EMPLOYEES = EMPLOYEE_REGISTRY.map((e) => ({ id: e.id, name: e.name }));
 
 const MEMBERS = [
   { id: 'M0001', name: '李建国' },
@@ -139,7 +121,7 @@ function buildPaymentItems(
   total: number,
   rand: () => number,
   isRefund: boolean
-): { items: PaymentItem[]; method: PaymentMethod } {
+): { items: PaymentItem[]; method: PaymentMethod; gstCents: number } {
   const methods: ReadonlyArray<readonly [PaymentMethod, number]> = [
     ['卡金', 42],
     ['现金', 14],
@@ -155,13 +137,13 @@ function buildPaymentItems(
   const gstRate = 9 / 109;
   const absTotal = Math.abs(total);
   const gstCents = Math.round(absTotal * gstRate);
-  const netCents = absTotal - gstCents;
   const sign = isRefund ? -1 : 1;
-  const items: PaymentItem[] = [
-    { name: main, amount: sign * netCents },
-    { name: 'GST', amount: sign * gstCents }
-  ];
-  return { items, method: main };
+  // Tender is the FULL amount via the chosen method. GST is a tax component
+  // INCLUDED in that amount (SG GST-inclusive), returned separately — it is
+  // NOT a tender line. (Previously GST was a fake payment method, which made
+  // the main tender understated by the GST amount.)
+  const items: PaymentItem[] = [{ name: main, amount: sign * absTotal }];
+  return { items, method: main, gstCents: sign * gstCents };
 }
 
 function buildLineItems(
@@ -315,7 +297,7 @@ function buildOrders(): Order[] {
 
     const amount = chooseAmountCents(type, rand);
     const isRefund = amount < 0;
-    const { items: payItems, method } = buildPaymentItems(amount, rand, isRefund);
+    const { items: payItems, method, gstCents } = buildPaymentItems(amount, rand, isRefund);
 
     // Audit state: mostly normal; a few voided / abnormal.
     let audit: AuditStatus = 1; // reviewed
@@ -335,6 +317,7 @@ function buildOrders(): Order[] {
       orderSn: sn,
       type,
       paymentAmount: amount,
+      gstCents,
       paymentMethod: method,
       paymentItem: payItems,
       store: storeObj.name,

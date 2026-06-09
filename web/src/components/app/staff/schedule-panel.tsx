@@ -2,7 +2,7 @@
 
 import { useMemo } from 'react';
 import { useTranslations } from 'next-intl';
-import { mockScheduleFor, type Employee } from '@/lib/fixtures/staff';
+import { mockScheduleFor, type ClientEmployee } from '@/lib/fixtures/staff';
 import { cn } from '@/lib/utils';
 
 const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0] as const;
@@ -16,7 +16,7 @@ const DAY_KEY: Record<number, string> = {
   0: 'sun'
 };
 
-export function SchedulePanel({ employee }: { employee: Employee }) {
+export function SchedulePanel({ employee }: { employee: ClientEmployee }) {
   const t = useTranslations('staff.detail.schedule');
   const schedule = useMemo(() => mockScheduleFor(employee), [employee]);
 

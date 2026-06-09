@@ -1,6 +1,7 @@
 name = "salon-os-help"
 compatibility_date = "2026-04-01"
-workers_dev = true
+# Disabled: custom domain only — no public *.workers.dev bypass.
+workers_dev = false
 
 routes = [
   { pattern = "help.salonosg.com", custom_domain = true }

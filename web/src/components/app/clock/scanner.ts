@@ -50,9 +50,19 @@ export async function startScanner(
   video.setAttribute('playsinline', 'true');
   await video.play().catch(() => undefined);
 
-  // Try native BarcodeDetector.
-  const supported = typeof window !== 'undefined' && Boolean(window.BarcodeDetector);
-  if (supported) {
+  // Try native BarcodeDetector — but only if it actually supports qr_code.
+  // BarcodeDetector can exist (e.g. on Android) while NOT supporting qr_code, in
+  // which case detect() never returns a hit and the tick loop runs forever with
+  // no result AND never falls through to the working ZXing path.
+  let nativeQr = false;
+  if (typeof window !== 'undefined' && window.BarcodeDetector) {
+    try {
+      nativeQr = (await window.BarcodeDetector.getSupportedFormats()).includes('qr_code');
+    } catch {
+      nativeQr = false;
+    }
+  }
+  if (nativeQr) {
     const detector = new window.BarcodeDetector!({ formats: ['qr_code'] });
     const tick = async () => {
       if (disposed) return;
@@ -81,7 +91,10 @@ export async function startScanner(
   const zxing = await import('@zxing/library');
   const reader = new zxing.BrowserMultiFormatReader();
   reader
-    .decodeFromVideoDevice(null, video, (result) => {
+    // Reuse the stream we already acquired. decodeFromVideoDevice(null, …) calls
+    // getUserMedia AGAIN, orphaning the first stream and (on iOS Safari — the
+    // exact platform this fallback exists for) failing with "device in use".
+    .decodeFromStream(stream, video, (result) => {
       if (disposed) return;
       if (result) onResult(result.getText());
     })

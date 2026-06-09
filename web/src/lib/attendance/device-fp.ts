@@ -92,13 +92,20 @@ export async function fingerprint(info?: DeviceInfo): Promise<string> {
   const d = info ?? collectDeviceInfo();
   const json = JSON.stringify(d, Object.keys(d).sort());
   if (typeof crypto === 'undefined' || !crypto.subtle) {
-    // Non-crypto fallback (old browsers). Good enough for MVP / dev.
-    let h = 2166136261;
-    for (let i = 0; i < json.length; i++) {
-      h ^= json.charCodeAt(i);
-      h = (h * 16777619) >>> 0;
-    }
-    return `nocrypto${h.toString(16).padStart(8, '0').repeat(4).slice(0, 32)}`;
+    // Non-crypto fallback (old browsers / non-secure HTTP contexts). Derive 4
+    // independent salted FNV-1a hashes so the 32 hex chars carry ~128 bits — the
+    // old `repeat(4)` emitted the SAME 8 chars four times (only ~32 bits, i.e.
+    // many devices could collide on a fingerprint a backend might trust).
+    const fnv = (s: string): string => {
+      let h = 2166136261;
+      for (let i = 0; i < s.length; i++) {
+        h ^= s.charCodeAt(i);
+        h = (h * 16777619) >>> 0;
+      }
+      return (h >>> 0).toString(16).padStart(8, '0');
+    };
+    const parts = ['a', 'b', 'c', 'd'].map((salt) => fnv(`${salt}:${json}:${salt}`));
+    return `nocrypto${parts.join('').slice(0, 32)}`;
   }
   const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(json));
   return bufToHex(hash).slice(0, 32);

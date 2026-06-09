@@ -2,7 +2,8 @@ name = "salon-os-api"
 main = "src/index.ts"
 compatibility_date = "2026-04-01"
 compatibility_flags = ["nodejs_compat"]
-workers_dev = true
+# Disabled: custom route only — no public *.workers.dev bypass of zone WAF/Access.
+workers_dev = false
 
 routes = [
   { pattern = "api.salon-os.leonardchow.work/*", zone_name = "leonardchow.work" }

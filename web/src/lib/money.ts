@@ -62,6 +62,10 @@ export function netFromGrossCents(grossCents: number): number {
 export function parseDollarsToCents(input: string): number {
   const s = input.trim();
   if (!s) return 0;
+  // Strict non-negative decimal (max 2 dp) only. `Number()` alone accepted hex
+  // (0x10 → $16), scientific (1e3 → $1000), negatives, and >2dp (silently
+  // rounded) — any of which becomes a bogus tender/scheme value.
+  if (!/^\d+(\.\d{1,2})?$/.test(s)) return 0;
   const n = Number(s);
   if (!Number.isFinite(n)) return 0;
   return Math.round(n * 100);

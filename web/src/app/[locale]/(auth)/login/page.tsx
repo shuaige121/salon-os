@@ -9,7 +9,8 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useRouter } from '@/i18n/navigation';
-import { mockLogin } from '@/lib/auth/mock';
+import { mockLogin, demoLogin } from '@/lib/auth/mock';
+import type { Role } from '@salon-os/shared';
 import type { Locale } from '@salon-os/shared';
 
 /**
@@ -33,10 +34,28 @@ export default function LoginPage() {
     try {
       const session = mockLogin({ mobile, password, locale });
       toast.success(`Welcome, ${session.role}`);
-      const next = new URLSearchParams(window.location.search).get('next');
-      router.replace(next && next.startsWith('/') ? next : '/dashboard');
+      // Internal same-origin path only — reject //evil.com and /\evil.com.
+      const raw = new URLSearchParams(window.location.search).get('next');
+      const safe =
+        !!raw && raw.startsWith('/') && !raw.startsWith('//') && !raw.startsWith('/\\');
+      // Strip a leading locale segment: this i18n-aware router re-adds the active
+      // locale, so a stored "/zh-CN/..." would become "/zh-CN/zh-CN/..." (404).
+      const dest = safe ? raw.replace(/^\/(zh-CN|en)(?=\/|$)/, '') || '/dashboard' : '/dashboard';
+      router.replace(dest);
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const [demoing, setDemoing] = useState(false);
+  const onDemo = async (role: Role) => {
+    setDemoing(true);
+    try {
+      await demoLogin(role);
+      router.replace('/dashboard');
+    } catch {
+      toast.error(locale === 'en' ? 'Demo is temporarily unavailable' : 'Demo 暂时不可用');
+      setDemoing(false);
     }
   };
 
@@ -92,6 +111,47 @@ export default function LoginPage() {
               <p className="pt-2 text-center text-xs text-muted-foreground">
                 {t('hint')}
               </p>
+
+              <div className="flex items-center gap-3 pt-1 text-xs text-muted-foreground">
+                <span className="h-px flex-1 bg-border" />
+                {locale === 'en' ? 'or' : '或'}
+                <span className="h-px flex-1 bg-border" />
+              </div>
+              <Button
+                type="button"
+                variant="secondary"
+                size="lg"
+                className="w-full"
+                disabled={demoing}
+                onClick={() => onDemo('boss')}
+              >
+                {demoing
+                  ? locale === 'en'
+                    ? 'Entering…'
+                    : '进入中…'
+                  : locale === 'en'
+                    ? 'Enter live demo (no signup)'
+                    : '进入 Demo（无需注册）'}
+              </Button>
+              <div className="flex items-center justify-center gap-3 text-xs text-muted-foreground">
+                <span>{locale === 'en' ? 'or as' : '或以'}</span>
+                <button
+                  type="button"
+                  className="underline underline-offset-2 hover:text-foreground disabled:opacity-50"
+                  disabled={demoing}
+                  onClick={() => onDemo('finance')}
+                >
+                  {locale === 'en' ? 'Finance' : '财务'}
+                </button>
+                <button
+                  type="button"
+                  className="underline underline-offset-2 hover:text-foreground disabled:opacity-50"
+                  disabled={demoing}
+                  onClick={() => onDemo('staff')}
+                >
+                  {locale === 'en' ? 'Staff' : '员工'}
+                </button>
+              </div>
             </form>
           </CardContent>
         </Card>

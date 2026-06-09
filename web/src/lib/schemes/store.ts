@@ -11,6 +11,7 @@ import {
   SCHEME_STORAGE_PREFIX,
   type SchemeSlug
 } from '@/lib/mocks/schemes';
+import { isLiveMode, apiFetch } from '@/lib/api';
 
 /**
  * Poor-man's persistent store. Hydrate from localStorage on mount, commit
@@ -80,17 +81,38 @@ export function useSchemeStore<T extends { id: string }>(slug: SchemeSlug): Sche
   const [items, setItems] = useState<T[]>(fallback);
   const [isHydrating, setHydrating] = useState(true);
 
-  // Initial hydrate + subscribe to change events across hooks.
+  // Initial hydrate + subscribe to change events across hooks. In live demo mode
+  // the source of truth is the backend (/schemes); otherwise localStorage.
   useEffect(() => {
-    setItems(readSafely<T>(slug, fallback));
-    setHydrating(false);
+    let cancelled = false;
+    if (isLiveMode()) {
+      apiFetch<{ data: Array<{ id: string; data_json: Record<string, unknown> }> }>(
+        `/schemes?kind=${encodeURIComponent(slug)}`
+      )
+        .then((res) => {
+          if (cancelled) return;
+          setItems(res.data.map((r) => ({ ...(r.data_json as object), id: r.id }) as T));
+          setHydrating(false);
+        })
+        .catch(() => {
+          if (cancelled) return;
+          setItems(readSafely<T>(slug, fallback));
+          setHydrating(false);
+        });
+    } else {
+      setItems(readSafely<T>(slug, fallback));
+      setHydrating(false);
+    }
     const onChange = (e: Event) => {
       const detail = (e as CustomEvent<{ slug: SchemeSlug }>).detail;
       if (!detail || detail.slug !== slug) return;
       setItems(readSafely<T>(slug, fallback));
     };
     window.addEventListener(STORAGE_EVENT, onChange);
-    return () => window.removeEventListener(STORAGE_EVENT, onChange);
+    return () => {
+      cancelled = true;
+      window.removeEventListener(STORAGE_EVENT, onChange);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slug]);
 
@@ -107,8 +129,15 @@ export function useSchemeStore<T extends { id: string }>(slug: SchemeSlug): Sche
       const id = `${slug}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
       const row = { ...(draft as T), id } as T;
       const next = [row, ...items];
-      writeSafely(slug, next);
       setItems(next);
+      if (isLiveMode()) {
+        apiFetch('/schemes', {
+          method: 'POST',
+          body: JSON.stringify({ id, kind: slug, name: (row as { name?: string }).name ?? slug, data: row })
+        }).catch(() => undefined);
+      } else {
+        writeSafely(slug, next);
+      }
       return row;
     },
     [items, slug]
@@ -117,8 +146,16 @@ export function useSchemeStore<T extends { id: string }>(slug: SchemeSlug): Sche
   const update = useCallback<SchemeStore<T>['update']>(
     (id, patch) => {
       const next = items.map((row) => (row.id === id ? { ...row, ...patch } : row));
-      writeSafely(slug, next);
       setItems(next);
+      if (isLiveMode()) {
+        const updated = next.find((r) => r.id === id);
+        apiFetch(`/schemes/${id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ name: (updated as { name?: string } | undefined)?.name, data: updated })
+        }).catch(() => undefined);
+      } else {
+        writeSafely(slug, next);
+      }
     },
     [items, slug]
   );
@@ -126,8 +163,12 @@ export function useSchemeStore<T extends { id: string }>(slug: SchemeSlug): Sche
   const remove = useCallback<SchemeStore<T>['remove']>(
     (id) => {
       const next = items.filter((row) => row.id !== id);
-      writeSafely(slug, next);
       setItems(next);
+      if (isLiveMode()) {
+        apiFetch(`/schemes/${id}`, { method: 'DELETE' }).catch(() => undefined);
+      } else {
+        writeSafely(slug, next);
+      }
     },
     [items, slug]
   );

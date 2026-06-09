@@ -26,14 +26,14 @@
 - **Cache/KV**: Cloudflare KV
 - **Storage**: Cloudflare R2
 - **Queue**: Cloudflare Queues
-- **i18n**: next-intl (zh-CN / en / ms / ta · Sonnet 并行翻译)
-- **Auth**: JWT + WebAuthn (Face ID / biometric)
+- **i18n**: next-intl (zh-CN / en · ms / ta 在 roadmap)
+- **Auth**: 现状为 mock session (localStorage · C8 前占位)。真实 JWT + server-side RBAC 随自托管后端落地，WebAuthn 生物识别在 roadmap。
 
 ## Deploy
 
-- **API**: `api.salon-os.leonardchow.work`
-- **Web**: `salon-os.leonardchow.work`
-- 所有资源在 Joe 的 Cloudflare account `f41aba71244aebf80643767410bb1dfc`
+- **Web / 销售页 / 帮助站**: `salonosg.com`（`sample.` / `sales.` / `help.` 子域 · CF Workers + opennext）
+- **API**: 迁移中 → 自托管在 `leonardpc` (Ubuntu · 192.168.50.173)，经 Cloudflare Tunnel 暴露为 `api.salonosg.com`；原 `api.salon-os.leonardchow.work` 为 placeholder，将下线
+- 所有 CF 资源在 Joe 的 Cloudflare account `f41aba71244aebf80643767410bb1dfc`
 
 ## Work Model
 

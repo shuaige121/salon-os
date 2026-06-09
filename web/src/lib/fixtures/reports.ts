@@ -27,7 +27,7 @@ import type {
 } from './types';
 import { seededRandom, pick } from './format';
 import { ORDERS } from './orders';
-import { STAFF_FIXTURES } from './staff';
+import { EMPLOYEE_REGISTRY } from './employees';
 
 // ── Employee P&L (80 rows approximating Dan Hana's 359 real employees) ──
 interface EmpSeed {
@@ -62,115 +62,35 @@ const STORE_NAMES = [
   '金文泰店'
 ];
 
-const NAMES_CN = [
-  '陈美玲',
-  '王丽娜',
-  '张婷婷',
-  '李小芳',
-  '刘敏',
-  '周雪梅',
-  '林佳宜',
-  '黄晓红',
-  '吴桂芳',
-  '何静',
-  '孙丽华',
-  '沈丽丽',
-  '赵秀英',
-  '钱玉兰',
-  '孙春梅',
-  '许玉芬',
-  '郑婉婷',
-  '马晓霞',
-  '冯春华',
-  '朱梅兰',
-  '韩桂珍',
-  '高慧娟',
-  '徐雅兰',
-  '马红',
-  '宋玲玲',
-  '尹翠花',
-  '董秋霞',
-  '邓素芬',
-  '唐爱华',
-  '魏玉梅'
-];
-const NAMES_MY = [
-  'Siti Aminah',
-  'Nurul Huda',
-  'Yanti Widya',
-  'Fatimah Zahra',
-  'Ratna Sari',
-  'Noraini Zulkifli',
-  'Aisyah Hassan',
-  'Roslina Abdullah',
-  'Mariam Sulaiman',
-  'Zainab Rashid',
-  'Halimah Yaacob',
-  'Norliza Othman'
-];
-const NAMES_IN = [
-  'Priya Nair',
-  'Kavitha Rao',
-  'Nisha Devi',
-  'Lakshmi Iyer',
-  'Meera Krishnan',
-  'Sunita Murthy',
-  'Anitha Das',
-  'Deepa Ramesh'
-];
-const NAMES_SG = [
-  'Jessie Lim',
-  'Tan Hui Min',
-  'Michelle Ong',
-  'Angela Goh',
-  'Serene Chua',
-  'Evelyn Koh',
-  'Vivian Tan',
-  'Pamela Ng',
-  'Debbie Sim',
-  'Stephanie Yeo'
-];
-
 function buildSeeds(): EmpSeed[] {
   const rand = seededRandom(4220260);
-  const seeds: EmpSeed[] = [];
-  function push(nat: Nationality, names: string[], count: number) {
-    for (let i = 0; i < count && i < names.length; i++) {
-      const rawName = names[i];
-      if (!rawName) continue;
-      // Pick 1-2 stores per employee.
-      const storeA = pick(STORE_NAMES, rand);
-      const storeB = rand() > 0.7 ? pick(STORE_NAMES, rand) : null;
-      const stores = storeB && storeB !== storeA ? [storeA, storeB] : [storeA];
-      const hasSalary = rand() < 0.25; // ~12 of 80 rows have salary recorded
-      // Annual service count variance (most hair stylists do 500-2500 services /
-      // year — over 3y makes 1500-7500).
-      const yearly = 300 + Math.floor(rand() * 2400);
-      const scConsume = Math.round(yearly * (0.6 + rand() * 0.35));
-      // Revenue per manual service average $80-140.
-      const avgRev = 8000 + Math.floor(rand() * 6500);
-      const revenue = scConsume * avgRev;
-      const refunds = rand() < 0.15 ? Math.floor(rand() * 6) + 1 : 0;
-      const monthlyBase = hasSalary ? Math.round((1800 + rand() * 2500) * 100) : null;
-      const levyCents = nat === 'CHN' || nat === 'MYS' ? 45000 : null;
-      seeds.push({
-        id: `E${String(seeds.length + 1).padStart(3, '0')}`,
-        name: rawName,
-        nationality: nat,
-        stores,
-        serviceCountConsume: scConsume,
-        serviceRevenueCents: revenue,
-        monthlyBaseCents: monthlyBase,
-        levyCentsMonthly: levyCents,
-        refundTouches: refunds
-      });
-    }
-  }
-  push('CHN', NAMES_CN, 30);
-  push('MYS', NAMES_MY, 12);
-  push('other', NAMES_IN, 8);
-  push('SGP', NAMES_SG, 10);
-  return seeds;
+  // Identity (id/name/nationality) comes from the canonical registry so E0xx is
+  // the same person across orders/reports/staff. Financials stay rand-seeded
+  // (same consumption order as before → P&L numbers stay deterministic).
+  return EMPLOYEE_REGISTRY.map<EmpSeed>((emp) => {
+    const storeA = pick(STORE_NAMES, rand);
+    const storeB = rand() > 0.7 ? pick(STORE_NAMES, rand) : null;
+    const stores = storeB && storeB !== storeA ? [storeA, storeB] : [storeA];
+    const hasSalary = rand() < 0.25;
+    const yearly = 300 + Math.floor(rand() * 2400);
+    const scConsume = Math.round(yearly * (0.6 + rand() * 0.35));
+    const avgRev = 8000 + Math.floor(rand() * 6500);
+    const revenue = scConsume * avgRev;
+    const refunds = rand() < 0.15 ? Math.floor(rand() * 6) + 1 : 0;
+    const monthlyBase = hasSalary ? Math.round((1800 + rand() * 2500) * 100) : null;
+    const levyCents = emp.nationality === 'CHN' || emp.nationality === 'MYS' ? 45000 : null;
+    return {
+      id: emp.id,
+      name: emp.name,
+      nationality: emp.nationality,
+      stores,
+      serviceCountConsume: scConsume,
+      serviceRevenueCents: revenue,
+      monthlyBaseCents: monthlyBase,
+      levyCentsMonthly: levyCents,
+      refundTouches: refunds
+    };
+  });
 }
 
 /** BUSINESS-RULES.md cost formula. Input cents, output cents. */
@@ -298,7 +218,10 @@ function emptyAgg(): OrderAgg {
 }
 
 function isRefundOrder(o: Order): boolean {
-  return o.type === 'card_refund' || o.paymentAmount < 0;
+  // Refund is identified by type only. A negative paymentAmount also occurs on
+  // 'voucher' (voided) orders, which are NOT refunds — counting those as refund
+  // touches (and letting them anchor activity dates) was a misclassification.
+  return o.type === 'card_refund';
 }
 
 /** Group-by-employee-id reducer. O(N) over ORDERS, O(1) per lookup. */
@@ -307,14 +230,21 @@ function aggregateOrdersByEmployee(orders: Order[]): Map<string, OrderAgg> {
   for (const o of orders) {
     const id = o.serviceEmployeeId;
     if (!id) continue;
+    // Voided orders are cancelled — exclude from sales, refunds, and activity.
+    if (o.type === 'voucher') continue;
     const agg = map.get(id) ?? emptyAgg();
     const refund = isRefundOrder(o);
     if (refund) {
       agg.refundTouches += 1;
     } else {
       agg.serviceCountAll += 1;
-      if (o.type === 'consume') agg.serviceCountConsume += 1;
-      agg.serviceRevenueCents += o.paymentAmount;
+      // Service revenue is CONSUME-only. topup / open_card / package_sale are
+      // card LOADS (liabilities), not earned service revenue — counting them
+      // here would inflate profit3y (BUSINESS-RULES: exclude createAmount).
+      if (o.type === 'consume') {
+        agg.serviceCountConsume += 1;
+        agg.serviceRevenueCents += o.paymentAmount;
+      }
     }
     // Track first/last across ALL orders (refunds still anchor activity).
     if (!agg.firstOrderDate || o.createTime < agg.firstOrderDate) {
@@ -328,28 +258,36 @@ function aggregateOrdersByEmployee(orders: Order[]): Map<string, OrderAgg> {
   return map;
 }
 
-/** Build a lookup of STAFF_FIXTURES.hiredAt keyed by `employeeCode` (E001..). */
-function buildHiredAtLookup(): Map<string, string> {
-  const m = new Map<string, string>();
-  for (const emp of STAFF_FIXTURES) {
-    if (emp.hiredAt) m.set(emp.employeeCode, emp.hiredAt);
+/** Latest order createTime in ms — the data's notion of "now" for activity. */
+function maxOrderMs(orders: Order[]): number {
+  let max = 0;
+  for (const o of orders) {
+    const t = new Date(o.createTime).getTime();
+    if (!Number.isNaN(t) && t > max) max = t;
   }
-  return m;
+  return max;
 }
 
 /**
- * Join EMPLOYEE_PNL with live aggregates from ORDERS + STAFF_FIXTURES. When an
+ * Join EMPLOYEE_PNL with live aggregates from ORDERS + staff `hiredAt`. When an
  * employee has no matching orders, the original seeded values are retained so
  * the page stays populated — status becomes `unknown`.
  *
- * Kept as a pure function (orders + now injected) for testability.
+ * Kept as a pure function: orders, now, and the hiredAt lookup are all injected.
+ * `hiredAtByCode` (employeeCode → ISO hire date) is built server-side from the
+ * server-only roster and passed in, so this module never imports STAFF_FIXTURES
+ * (which would pull the full-PII roster into the client bundle).
  */
 export function buildEmployeePnlFromOrders(
   orders: Order[] = ORDERS,
-  nowMs: number = Date.now()
+  nowMs?: number,
+  hiredAtByCode: Record<string, string> = {}
 ): EmployeePnlDerivedRow[] {
   const aggByEmp = aggregateOrdersByEmployee(orders);
-  const hiredAtByCode = buildHiredAtLookup();
+  // Anchor the 30-day activity window to the data (latest order), not wall-clock.
+  // Otherwise, as real time moves past the fixture dates, EVERY employee
+  // eventually evaluates to 'inactive' and the 'active' chip is never shown.
+  const now = nowMs ?? maxOrderMs(orders);
 
   return EMPLOYEE_PNL.map<EmployeePnlDerivedRow>((row) => {
     const agg = aggByEmp.get(row.id);
@@ -371,10 +309,10 @@ export function buildEmployeePnlFromOrders(
 
     const firstOrderDate = agg?.firstOrderDate ?? null;
     const lastOrderDate = agg?.lastOrderDate ?? null;
-    const hiredAt = hiredAtByCode.get(row.id) ?? null;
+    const hiredAt = hiredAtByCode[row.id] ?? null;
     const tenureStart = hiredAt ?? firstOrderDate;
-    const tenureMonths = computeTenureMonths(tenureStart, nowMs);
-    const status = computeEmployeeStatus(lastOrderDate, nowMs);
+    const tenureMonths = computeTenureMonths(tenureStart, now);
+    const status = computeEmployeeStatus(lastOrderDate, now);
 
     return {
       ...row,

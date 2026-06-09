@@ -524,7 +524,10 @@ function CountCardTab({
   return (
     <div className="grid gap-4 sm:grid-cols-2">
       {cards.map((c) => {
-        const pct = Math.round((c.remaining / c.totalSessions) * 100);
+        const pct =
+          c.totalSessions > 0
+            ? Math.min(100, Math.max(0, Math.round((c.remaining / c.totalSessions) * 100)))
+            : 0;
         return (
           <Card key={c.id}>
             <CardContent className="space-y-3 p-6">

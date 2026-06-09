@@ -25,8 +25,9 @@ import {
   SelectValue
 } from '@/components/ui/select';
 import { STORE_OPTIONS } from '@/lib/fixtures/stores';
+import { isLiveMode, apiFetch } from '@/lib/api';
 
-export function NewMemberDialog() {
+export function NewMemberDialog({ onCreated }: { onCreated?: () => void } = {}) {
   const t = useTranslations('members');
   const tDlg = useTranslations('members.newDialog');
   const tCommon = useTranslations('common');
@@ -56,8 +57,23 @@ export function NewMemberDialog() {
     e.preventDefault();
     if (!canSubmit) return;
     setSubmitting(true);
-    // Optimistic only — real create API lives in Phase 3 (C3 backend).
-    await new Promise((r) => setTimeout(r, 250));
+    try {
+      if (isLiveMode()) {
+        // Live demo: persist to the self-hosted backend (Postgres on leonardpc).
+        await apiFetch('/members', {
+          method: 'POST',
+          body: JSON.stringify({ name, mobile, gender, storeId })
+        });
+        onCreated?.();
+      } else {
+        // Static sample mode — optimistic only.
+        await new Promise((r) => setTimeout(r, 250));
+      }
+    } catch {
+      setSubmitting(false);
+      toast.error(tCommon('error'));
+      return;
+    }
     setSubmitting(false);
     toast.success(tDlg('success', { name }));
     setOpen(false);

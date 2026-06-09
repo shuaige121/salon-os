@@ -16,8 +16,20 @@ import { Link } from '@/i18n/navigation';
 import { RFM_SEGMENTS } from '@/lib/fixtures/reports';
 import type { RfmBucket, RfmSegment } from '@/lib/fixtures/types';
 import { formatCents, formatNumber } from '@/lib/fixtures/format';
+import { isLiveMode, apiFetch } from '@/lib/api';
 
 async function fetchRfm(): Promise<RfmSegment[]> {
+  if (isLiveMode()) {
+    const res = await apiFetch<{
+      data: Array<{ bucket: string; count: number; avgBalanceCents: number; avgPoints: number }>;
+    }>('/reports/rfm');
+    return res.data.map((r) => ({
+      bucket: r.bucket as RfmBucket,
+      count: r.count,
+      avgBalanceCents: r.avgBalanceCents,
+      avgConsumeCount: r.avgPoints
+    }));
+  }
   return RFM_SEGMENTS;
 }
 

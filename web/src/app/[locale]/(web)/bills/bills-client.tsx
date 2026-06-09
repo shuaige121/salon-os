@@ -24,6 +24,7 @@ import type {
   PaymentMethod
 } from '@/lib/fixtures/types';
 import { formatCents, formatDateSGT } from '@/lib/fixtures/format';
+import { isLiveMode, apiFetch } from '@/lib/api';
 
 const TAB_ORDER: Array<'all' | OrderType> = [
   'all',
@@ -61,10 +62,75 @@ const EMPTY_FILTERS: Filters = {
   orderSnQuery: ''
 };
 
-// SWR fetcher — pure in-memory for fixtures; later this becomes an HTTP
-// fetch. Keeping the SWR boundary now lets downstream agents swap the
-// source without touching the UI.
+// Map a backend order → the bills Order shape (live demo mode).
+const METHOD_MAP: Record<string, PaymentMethod> = {
+  card_balance: '卡金',
+  cash: '现金',
+  paynow: 'PayNow',
+  visa: 'Visa',
+  times_card: 'other',
+  voucher: 'other'
+};
+type ApiOrder = {
+  id: string;
+  member_id: string | null;
+  store_id: string | null;
+  employee_id: string | null;
+  total_cents: number | string;
+  gst_cents: number | string;
+  items_json: Array<{ name?: string; qty?: number; unitPriceCents?: number }>;
+  payments_json: Array<{ method?: string; amountCents?: number }>;
+  created_at: string;
+};
+function apiToOrder(o: ApiOrder): Order {
+  const items = Array.isArray(o.items_json) ? o.items_json : [];
+  const payments = Array.isArray(o.payments_json) ? o.payments_json : [];
+  const created = String(o.created_at);
+  const firstMethod = payments[0]?.method;
+  return {
+    orderSn: o.id,
+    type: 'consume' as OrderType,
+    paymentAmount: Number(o.total_cents) || 0,
+    gstCents: Number(o.gst_cents) || 0,
+    paymentMethod: (firstMethod && METHOD_MAP[firstMethod]) || 'other',
+    paymentItem: payments.map((p) => ({
+      name: (p.method && METHOD_MAP[p.method]) || 'other',
+      amount: Math.round(Number(p.amountCents) || 0)
+    })),
+    store: o.store_id ?? '—',
+    storeId: o.store_id ?? '',
+    memberName: o.member_id,
+    memberId: o.member_id,
+    serviceEmployeeName: o.employee_id ?? '',
+    serviceEmployeeId: o.employee_id ?? '',
+    settler: 'Demo',
+    settlerId: 'usr_demo',
+    orderDate: created.slice(0, 10),
+    createTime: created.slice(0, 19).replace('T', ' '),
+    audit: 1 as AuditStatus,
+    items: items.map((it, i) => {
+      const unit = Math.round(Number(it.unitPriceCents) || 0);
+      const qty = Math.max(1, Math.round(Number(it.qty) || 1));
+      return {
+        id: `${o.id}_${i}`,
+        productName: String(it.name ?? '-'),
+        employeeName: '',
+        isCommissioned: false,
+        quantity: qty,
+        unitPrice: unit,
+        subtotal: unit * qty
+      };
+    })
+  };
+}
+
+// SWR fetcher — live orders from the backend when in a demo session, else the
+// in-memory sample fixtures.
 async function fetchOrders(): Promise<Order[]> {
+  if (isLiveMode()) {
+    const res = await apiFetch<{ data: ApiOrder[] }>('/orders?limit=50');
+    return res.data.map(apiToOrder);
+  }
   return ORDERS;
 }
 

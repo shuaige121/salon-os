@@ -79,6 +79,7 @@ export function PaymentDialog({
 
   const paidCents = entries.reduce((sum, e) => sum + e.amountCents, 0);
   const remainingCents = Math.max(0, grandTotalCents - paidCents);
+  const changeCents = Math.max(0, paidCents - grandTotalCents);
 
   // Smart default: prefill to remaining balance on tab change
   useEffect(() => {
@@ -106,7 +107,19 @@ export function PaymentDialog({
   );
 
   const addEntry = () => {
-    const cents = parseDollarsToCents(draft);
+    let cents = parseDollarsToCents(draft);
+    if (cents <= 0) return;
+    if (method === 'card_balance') {
+      // Can't draw more stored value than the member has → no negative balance.
+      const usedBalance = entries
+        .filter((e) => e.method === 'card_balance')
+        .reduce((s, e) => s + e.amountCents, 0);
+      cents = Math.min(cents, memberBalanceCents - usedBalance);
+    }
+    if (method !== 'cash') {
+      // Only cash gives change; non-cash tenders can't exceed what's owed.
+      cents = Math.min(cents, remainingCents);
+    }
     if (cents <= 0) return;
     setEntries((curr) => [...curr, { method, amountCents: cents }]);
   };
@@ -133,6 +146,13 @@ export function PaymentDialog({
             tone={remainingCents > 0 ? 'warn' : 'ok'}
           />
         </div>
+
+        {changeCents > 0 && (
+          <p className="text-right text-sm text-success">
+            {t('change')}:{' '}
+            <span className="font-mono tabular-nums">{formatCents(changeCents, locale)}</span>
+          </p>
+        )}
 
         <Tabs value={method} onValueChange={(v) => setMethod(v as PaymentMethod)} className="w-full">
           <TabsList className="h-auto flex-wrap gap-1">

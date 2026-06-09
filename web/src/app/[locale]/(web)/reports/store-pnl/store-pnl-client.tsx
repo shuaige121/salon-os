@@ -17,8 +17,27 @@ import { cn } from '@/lib/utils';
 import { STORE_PNL } from '@/lib/fixtures/reports';
 import type { StorePnlRow } from '@/lib/fixtures/types';
 import { formatCents, formatNumber } from '@/lib/fixtures/format';
+import { isLiveMode, apiFetch } from '@/lib/api';
 
 async function fetchStorePnl(): Promise<StorePnlRow[]> {
+  if (isLiveMode()) {
+    const res = await apiFetch<{
+      data: Array<{ id: string; name: string; revenueCents: number; orderCount: number; gstCents: number }>;
+    }>('/reports/store-pnl');
+    // Demo orders are all 'consume'; gross = consume = net (no cost lines yet).
+    return res.data.map((r) => ({
+      id: r.id,
+      name: r.name,
+      grossRevenueCents: r.revenueCents,
+      consumeRevenueCents: r.revenueCents,
+      topupRevenueCents: 0,
+      packageSaleCents: 0,
+      refundsCents: 0,
+      employeeCostCents: 0,
+      netProfitCents: r.revenueCents,
+      activeDays: r.orderCount
+    }));
+  }
   return STORE_PNL;
 }
 

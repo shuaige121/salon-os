@@ -6,6 +6,7 @@ import { Card, CardContent, CardDescription, CardTitle } from '@/components/ui/c
 import { Separator } from '@/components/ui/separator';
 import { Link } from '@/i18n/navigation';
 import { findOrder } from '@/lib/fixtures/orders';
+import { LiveBillDetail } from './live-bill-detail';
 import {
   formatCents,
   formatDateSGT,
@@ -47,27 +48,9 @@ export default async function BillDetailPage({
   const dateLocale = locale === 'zh-CN' ? 'zh-SG' : 'en-SG';
 
   if (!order) {
-    return (
-      <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 px-4 py-10">
-        <h1 className="font-display text-3xl italic text-foreground">
-          {t('detail.title')}
-        </h1>
-        <Card>
-          <CardContent className="p-6">
-            <CardTitle className="text-lg">{t('detail.notFound')}</CardTitle>
-            <CardDescription className="font-mono text-xs mt-2">{sn}</CardDescription>
-            <div className="mt-4">
-              <Button asChild variant="outline">
-                <Link href="/bills" className="inline-flex items-center gap-2">
-                  <ArrowLeft className="size-4" aria-hidden />
-                  {t('detail.backToList')}
-                </Link>
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-    );
+    // Not in the static fixtures → likely a REAL order created in the cashier.
+    // Render it from the live backend (falls back to a not-found card).
+    return <LiveBillDetail sn={sn} locale={locale} />;
   }
 
   const auditKey: keyof typeof auditMap =
@@ -269,6 +252,9 @@ export default async function BillDetailPage({
               </div>
             ))}
           </div>
+          <p className="mt-3 text-xs text-muted-foreground">
+            {t('detail.gstIncluded', { amount: formatCents(order.gstCents) })}
+          </p>
         </CardContent>
       </Card>
 

@@ -140,8 +140,8 @@ export function GiftPage({
                     {formatCents(row.valueCents, locale)}
                   </TableCell>
                   <TableCell>
-                    <Badge variant={row.active ? 'success' : row.stock === 0 ? 'danger' : 'default'}>
-                      {row.stock === 0
+                    <Badge variant={row.stock <= 0 ? 'danger' : row.active ? 'success' : 'default'}>
+                      {row.stock <= 0
                         ? tCommon('outOfStock')
                         : row.active
                           ? tCommon('active')
@@ -172,8 +172,8 @@ export function GiftPage({
             >
               <div className="flex items-start justify-between gap-2">
                 <p className="font-medium text-foreground">{row.name}</p>
-                <Badge variant={row.active ? 'success' : row.stock === 0 ? 'danger' : 'default'}>
-                  {row.stock === 0
+                <Badge variant={row.stock <= 0 ? 'danger' : row.active ? 'success' : 'default'}>
+                  {row.stock <= 0
                     ? tCommon('outOfStock')
                     : row.active
                       ? tCommon('active')

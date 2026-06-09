@@ -1,6 +1,6 @@
 import { getTranslations } from 'next-intl/server';
 import { StaffListClient } from '@/components/app/staff/staff-list-client';
-import { STAFF_FIXTURES } from '@/lib/fixtures/staff';
+import { STAFF_FIXTURES } from '@/lib/fixtures/staff.server';
 import { STORE_FIXTURES } from '@/lib/fixtures/stores';
 
 /**
