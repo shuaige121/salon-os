@@ -1,0 +1,36 @@
+# Self-hosted Salon OS backend for leonardpc (192.168.50.173).
+# Postgres is compose-internal only (no host port). API binds 127.0.0.1:8200 so
+# only the local Cloudflare Tunnel can reach it — never exposed on the LAN/WAN.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: salon
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: salon_os
+    volumes:
+      - salon_pg:/var/lib/postgresql/data
+    restart: unless-stopped
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U salon -d salon_os']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: .
+    environment:
+      DATABASE_URL: postgres://salon:${POSTGRES_PASSWORD}@db:5432/salon_os
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      CORS_ORIGINS: ${CORS_ORIGINS:-https://salonosg.com,https://sales.salonosg.com,https://sample.salonosg.com}
+      SEED_PASSWORD: ${SEED_PASSWORD:-salon123}
+      PORT: 8200
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - '127.0.0.1:8200:8200'
+    restart: unless-stopped
+
+volumes:
+  salon_pg:
