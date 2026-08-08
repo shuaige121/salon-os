@@ -1,0 +1,4 @@
+# Build output — the installer is published to R2 (dl.salonosg.com), not tracked here.
+dist/
+windows/SalonOs.Pos/bin/
+windows/SalonOs.Pos/obj/

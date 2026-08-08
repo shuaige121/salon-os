@@ -7,7 +7,8 @@ namespace SalonOs.Pos;
 
 public sealed class MainForm : Form
 {
-    private const string DefaultPosUrl = "https://salonosg.com/zh-CN/login?next=%2Fzh-CN%2Fcashier";
+    // The app moved to app.salonosg.com; the apex now serves the marketing site.
+    private const string DefaultPosUrl = "https://app.salonosg.com/zh-CN/login?next=%2Fzh-CN%2Fcashier";
     private readonly WebView2 _webView = new() { Dock = DockStyle.Fill };
     private readonly NativeBridge _bridge = new();
 
@@ -65,10 +66,14 @@ public sealed class MainForm : Form
     private static bool IsAllowedSalonUrl(string uri)
     {
         if (!Uri.TryCreate(uri, UriKind.Absolute, out var parsed)) return false;
-        return parsed.Host.Equals("salonosg.com", StringComparison.OrdinalIgnoreCase)
-               || parsed.Host.Equals("www.salonosg.com", StringComparison.OrdinalIgnoreCase)
-               || parsed.Host.Equals("127.0.0.1", StringComparison.OrdinalIgnoreCase)
-               || parsed.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase);
+        var host = parsed.Host;
+        // Any salonosg.com subdomain stays in the shell — app/api/help all take
+        // part in a normal POS session. The leading dot is what stops a
+        // lookalike host such as "evilsalonosg.com" from matching.
+        return host.Equals("salonosg.com", StringComparison.OrdinalIgnoreCase)
+               || host.EndsWith(".salonosg.com", StringComparison.OrdinalIgnoreCase)
+               || host.Equals("127.0.0.1", StringComparison.OrdinalIgnoreCase)
+               || host.Equals("localhost", StringComparison.OrdinalIgnoreCase);
     }
 
     private const string NativeBridgeScript = """
